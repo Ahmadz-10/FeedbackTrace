@@ -93,11 +93,15 @@ The build compiles shared contracts and database package before API and web. Tes
 
 ## Branch workflow
 
-- `main` is the Node.js baseline and should receive completed Node.js work.
-- `feature/task-a-feedback-intelligence-nodejs` is the Node.js Task A development branch.
-- `feature/task-b-decision-intelligence-nodejs` is the Node.js Task B development branch.
-- `legacy/laravel-python` preserves the original Laravel/Python implementation.
-- The existing `feature/task-a-feedback-intelligence` and `feature/task-b-decision-intelligence` branches are preserved unchanged as historical Laravel/Python task branches. Do not use them as the base for new Node.js work.
-- `feature/nodejs-migration` is retained as the migration snapshot; new Node.js development should start from `main` or the Node.js Task A/Task B branches.
+- `main` is the active Node.js baseline.
+- `feature/task-a-feedback-intelligence` is the Node.js Task A development branch.
+- `feature/task-b-decision-intelligence` is the Node.js Task B development branch.
+- `develop` is the Node.js integration branch.
+- `legacy/laravel-python` preserves the last integrated Laravel/Python main snapshot.
+- `legacy/task-a-laravel-python` and `legacy/task-b-laravel-python` preserve the previous task-specific Laravel/Python work.
+- `legacy/develop-laravel-dashboard` preserves the earlier shared dashboard development branch.
+- `feature/nodejs-migration` is retained as the Node.js migration snapshot.
+
+The Node.js version is not yet full feature parity with the archived Laravel/Python work. Review `docs/nodejs/migration-plan.md` for remaining migration and verification tasks. Existing Laravel/Python database records are not automatically copied into the Node.js PostgreSQL database.
 
 Never commit .env, credentials, personal student data or private university documents.
