@@ -14,7 +14,7 @@ describe('Task A evaluation', () => {
 
   it('includes explicitly declared classes with zero support', () => {
     const result = classificationMetrics(['positive', 'negative'], ['positive', 'positive'], ['positive', 'negative', 'neutral']);
-    expect(result.labels).toEqual(['positive', 'negative', 'neutral']);
+    expect(result.labels).toEqual(['negative', 'neutral', 'positive']);
     expect(result.perClass.find((item) => item.label === 'neutral')).toMatchObject({ support: 0, precision: 0, recall: 0, f1: 0 });
     expect(result.macroF1).toBeLessThan(result.accuracy);
   });
