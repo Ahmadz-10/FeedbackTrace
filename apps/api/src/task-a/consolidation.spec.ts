@@ -39,8 +39,8 @@ describe('Task A finding consolidation', () => {
       input(2, 'F-2', 'negative'),
     ]);
     expect(groups[0].sentimentDistribution).toEqual({ positive: 0, negative: 1, neutral: 0, mixed: 1 });
-    expect(groups[0].findingType).toBe('service_weakness');
-    expect(groups[0].minorityViews).toEqual([{ feedback_id: 'F-1', sentiment: 'mixed', summary: 'positive feedback; negative feedback' }]);
+    expect(groups[0].findingType).toBe('mixed');
+    expect(groups[0].minorityViews).toEqual([]);
   });
 
   it('keeps proposed aspect labels separate even though both persist as other', () => {

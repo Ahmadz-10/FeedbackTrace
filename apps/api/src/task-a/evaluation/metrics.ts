@@ -32,7 +32,7 @@ export function classificationMetrics(
     throw new Error('Classification labels must be non-empty strings.');
   }
 
-  const labels = [...new Set([...declaredLabels, ...expected, ...predicted])];
+  const labels = [...new Set([...declaredLabels, ...expected, ...predicted])].sort();
   const labelIndex = new Map(labels.map((label, index) => [label, index]));
   const matrix = labels.map(() => labels.map(() => 0));
   expected.forEach((label, index) => matrix[labelIndex.get(label)!][labelIndex.get(predicted[index])!]++);
