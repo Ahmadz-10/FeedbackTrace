@@ -24,7 +24,7 @@ export function evaluateTaskABaselines(trainingRows: LabeledFeedback[], testRows
   const overlap = testRows.some((row) => trainingIds.has(row.feedback_id));
   if (overlap) throw new Error('Training and test sets must not contain the same feedback_id.');
 
-  const allowedAspects = new Set(ASPECT_TAXONOMY.map((aspect) => aspect.code));
+  const allowedAspects = new Set<string>(ASPECT_TAXONOMY.map((aspect) => aspect.code));
   for (const row of [...trainingRows, ...testRows]) {
     const unknown = row.aspects.filter((aspect) => !allowedAspects.has(aspect));
     if (unknown.length) {
