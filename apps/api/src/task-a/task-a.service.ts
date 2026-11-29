@@ -8,7 +8,7 @@ import { PrismaService } from '../database/prisma.service.js';
 import { TaskAAnalysisService, type AnalyzedMention } from './task-a-analysis.service.js';
 import type { ImportBatchDto, ReviewFindingDto } from './task-a.dto.js';
 import { ASPECT_BY_CODE, TASK_A_PIPELINE_VERSION, TASK_A_PROMPT_VERSION } from './task-a.constants.js';
-import { consolidateMentions } from './consolidation.js';
+import { buildFindingSummary, buildFindingTitle, consolidateMentions } from './consolidation.js';
 
 @Injectable()
 export class TaskAService {
@@ -340,8 +340,8 @@ export class TaskAService {
               proposedAspectLabel: group.proposedAspectLabel,
               reasonCategory: group.reasonCategory,
               findingType: group.findingType,
-              issueTitle: (aspect?.name ?? group.proposedAspectLabel ?? group.aspectCode) + ': ' + group.reasonCategory.replaceAll('_', ' '),
-              issueSummary: group.descriptions.slice(0, 3).join(' ') || 'Feedback mentions ' + group.reasonCategory.replaceAll('_', ' ') + '.',
+              issueTitle: buildFindingTitle(group, aspect?.name),
+              issueSummary: buildFindingSummary(group),
               uniqueFeedbackCount: group.feedbackIds.length,
               mentionCount: group.items.length,
               sentimentDistribution: group.sentimentDistribution,

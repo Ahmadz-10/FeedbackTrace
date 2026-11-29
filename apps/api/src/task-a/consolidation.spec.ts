@@ -65,4 +65,16 @@ describe('Task A finding consolidation', () => {
     ]);
     expect(groups[0].minorityViews).toEqual([{ feedback_id: 'F-4', sentiment: 'positive', summary: 'positive feedback' }]);
   });
+  it('uses proposed aspect labels instead of the generic other taxonomy title', async () => {
+    const { buildFindingTitle, buildFindingSummary } = await import('./consolidation.js');
+    const group = {
+      aspectCode: 'other',
+      proposedAspectLabel: 'Campus parking',
+      reasonCategory: 'limited_availability',
+      descriptions: ['Parking spaces are limited.', 'Parking spaces are limited.'],
+    };
+    expect(buildFindingTitle(group, 'Other')).toBe('Campus parking: limited availability');
+    expect(buildFindingSummary(group)).toBe('Parking spaces are limited.');
+  });
+
 });

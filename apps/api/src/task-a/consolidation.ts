@@ -105,3 +105,18 @@ export function consolidateMentions(items: ConsolidationInput[]): ConsolidatedMe
     };
   });
 }
+
+/** Prefer a proposed label over the generic persisted "other" taxonomy label. */
+export function buildFindingTitle(
+  group: Pick<ConsolidatedMentionGroup, 'aspectCode' | 'proposedAspectLabel' | 'reasonCategory'>,
+  taxonomyAspectName?: string,
+): string {
+  const aspectLabel = group.proposedAspectLabel?.trim() || taxonomyAspectName || group.aspectCode;
+  return aspectLabel + ': ' + group.reasonCategory.replaceAll('_', ' ');
+}
+
+/** Build a readable summary without repeating identical model descriptions. */
+export function buildFindingSummary(group: Pick<ConsolidatedMentionGroup, 'reasonCategory' | 'descriptions'>): string {
+  const descriptions = [...new Set(group.descriptions.map((value) => value.trim()).filter(Boolean))].slice(0, 3);
+  return descriptions.join(' ') || 'Feedback mentions ' + group.reasonCategory.replaceAll('_', ' ') + '.';
+}
