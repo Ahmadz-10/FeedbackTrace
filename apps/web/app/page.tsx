@@ -73,6 +73,25 @@ export default function HomePage() {
     loadWorkspace().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Unable to load workspace.'));
   }, [token, user]);
 
+  const hasActiveBatches = batches.some((batch) => ['pending', 'processing'].includes(batch.status));
+
+  useEffect(() => {
+    if (!token || !user || !hasActiveBatches) return;
+    const refresh = async () => {
+      try {
+        await loadWorkspace();
+        if (selectedBatch && ['pending', 'processing'].includes(selectedBatch.status)) {
+          const detail = await api<BatchDetails>('/api/v1/task-a/batches/' + selectedBatch.id + '/results');
+          setSelectedBatch(detail);
+        }
+      } catch {
+        // Keep the last successfully loaded workspace visible during transient polling errors.
+      }
+    };
+    const timer = window.setInterval(() => { void refresh(); }, 3000);
+    return () => window.clearInterval(timer);
+  }, [token, user, hasActiveBatches, selectedBatch?.id, selectedBatch?.status]);
+
   const stats = useMemo(() => ({
     batches: batches.length,
     feedback: batches.reduce((sum, batch) => sum + batch._count.records, 0),
@@ -128,14 +147,17 @@ export default function HomePage() {
   async function importBatch(event: FormEvent) {
     event.preventDefault();
     if (!csv) { setError('Select a CSV file first.'); return; }
+    if (csv.size > 10 * 1024 * 1024) { setError('The CSV file must be 10 MB or smaller.'); return; }
     setLoading(true); setError(''); setMessage('');
     try {
       const form = new FormData();
       form.set('file', csv);
       if (batchTitle) form.set('title', batchTitle);
       form.set('source', 'csv_import');
-      const result = await api<{ batchCode: string; feedbackCount: number }>('/api/v1/task-a/batches', { method: 'POST', body: form });
-      setMessage('Imported ' + result.feedbackCount + ' feedback records. Analysis is queued for batch ' + result.batchCode + '.');
+      const result = await api<{ batchCode: string; feedbackCount: number; status: string; queueError?: string }>('/api/v1/task-a/batches', { method: 'POST', body: form });
+      setMessage(result.status === 'failed'
+        ? 'Imported ' + result.feedbackCount + ' feedback records into batch ' + result.batchCode + ', but analysis was not queued. Open the batch and retry. ' + (result.queueError ?? '')
+        : 'Imported ' + result.feedbackCount + ' feedback records. Analysis is queued for batch ' + result.batchCode + '.');
       setCsv(null); setBatchTitle('');
       await loadWorkspace();
     } catch (reason) {
@@ -158,6 +180,19 @@ export default function HomePage() {
       await loadWorkspace();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Review failed.');
+    } finally { setLoading(false); }
+  }
+
+  async function retryBatch(batchId: number) {
+    setLoading(true); setError(''); setMessage('');
+    try {
+      const result = await api<{ jobId: string; alreadyQueued?: boolean }>('/api/v1/task-a/batches/' + batchId + '/analyze', { method: 'POST' });
+      setMessage(result.alreadyQueued ? 'Analysis is already queued for this batch.' : 'Analysis has been queued again.');
+      await loadWorkspace();
+      const detail = await api<BatchDetails>('/api/v1/task-a/batches/' + batchId + '/results');
+      setSelectedBatch(detail);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to queue batch analysis.');
     } finally { setLoading(false); }
   }
 
@@ -232,7 +267,10 @@ export default function HomePage() {
         {page === 'batch-detail' && selectedBatch && <>
           <div className="page-heading">
             <div><p className="eyebrow">TASK A · {selectedBatch.batchCode}</p><h1>{selectedBatch.title || selectedBatch.batchCode}</h1><p className="muted">Batch status: {selectedBatch.status}</p></div>
-            <button onClick={() => { setSelectedBatch(null); setPage('batches'); }}>Back to batches</button>
+            <div className="actions">
+              {['failed', 'partially_completed'].includes(selectedBatch.status) && <button className="primary" disabled={loading} onClick={() => retryBatch(selectedBatch.id)}>Retry analysis</button>}
+              <button onClick={() => { setSelectedBatch(null); setPage('batches'); }}>Back to batches</button>
+            </div>
           </div>
           <div className="stat-grid">
             <Stat label="Feedback records" value={selectedBatch.records.length} />

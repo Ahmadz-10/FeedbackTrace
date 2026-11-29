@@ -46,7 +46,26 @@ export class TaskAService {
       backoff: { type: 'exponential', delay: 15000 },
       removeOnComplete: 500,
       removeOnFail: 1000,
+    }).catch(async () => {
+      await this.prisma.feedbackBatch.update({
+        where: { id: batch.id },
+        data: {
+          status: 'failed',
+          errorMessage: 'Analysis could not be queued. Retry analysis from the batch page.',
+          finishedAt: new Date(),
+        },
+      });
+      return null;
     });
+
+    if (!job) {
+      return {
+        batchId: batch.id, batchCode: batch.batchCode, status: 'failed',
+        feedbackCount: batch._count.records,
+        queueError: 'The CSV was imported, but the analysis job could not be queued. Retry it from the batch page.',
+      };
+    }
+
     await this.prisma.feedbackBatch.update({
       where: { id: batch.id },
       data: { aiJobId: String(job.id), status: 'pending' },
@@ -60,6 +79,15 @@ export class TaskAService {
     if (!batch) throw new NotFoundException('Batch not found.');
     if (await this.prisma.findingReview.count({ where: { finding: { batchId } } })) {
       throw new ConflictException('A batch with reviewed findings cannot be re-analysed.');
+    }
+    if (batch.status === 'pending' || batch.status === 'processing') {
+      const existingJob = batch.aiJobId ? await this.queue.getJob(batch.aiJobId) : null;
+      if (existingJob) {
+        const state = await existingJob.getState();
+        if (['waiting', 'active', 'delayed', 'waiting-children', 'prioritized'].includes(state)) {
+          return { batchId, jobId: String(existingJob.id), status: batch.status, alreadyQueued: true };
+        }
+      }
     }
     const job = await this.queue.add('analyze-batch', { batchId }, {
       jobId: 'task-a-batch-' + batchId + '-' + Date.now(),
