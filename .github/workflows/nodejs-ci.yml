@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/nodejs-migration
+      - feature/task-a-feedback-intelligence
     paths:
       - "apps/**"
       - "packages/**"
