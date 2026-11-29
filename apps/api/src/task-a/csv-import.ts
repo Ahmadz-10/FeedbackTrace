@@ -1,0 +1,73 @@
+import { parse } from 'csv-parse/sync';
+
+export interface FeedbackCsvRecord {
+  feedbackId: string;
+  questionId: string;
+  commentText: string;
+  languageHint: string | null;
+  submittedAt?: Date;
+}
+
+/**
+ * Parse and validate the CSV at the import boundary.
+ * The source comment is preserved verbatim; only metadata fields are trimmed.
+ */
+export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
+  let rows: string[][];
+  try {
+    rows = parse(buffer, {
+      bom: true,
+      skip_empty_lines: true,
+      relax_column_count: false,
+    }) as string[][];
+  } catch {
+    throw new Error('The uploaded CSV is malformed or has inconsistent columns.');
+  }
+
+  if (!rows.length) throw new Error('The CSV is empty or has no header.');
+  const headers = rows[0].map((header) => String(header ?? '').trim().toLowerCase());
+  if (headers.some((header) => !header)) throw new Error('CSV headers cannot be empty.');
+  if (new Set(headers).size !== headers.length) throw new Error('CSV headers must be unique.');
+  const required = ['feedback_id', 'question_id', 'comment_text'];
+  const missing = required.filter((name) => !headers.includes(name));
+  if (missing.length) throw new Error('Missing required CSV headers: ' + missing.join(', ') + '.');
+
+  const index = (name: string) => headers.indexOf(name);
+  const records = rows.slice(1);
+  if (!records.length) throw new Error('The CSV has no feedback records.');
+  if (records.length > 5000) throw new Error('A batch may contain at most 5,000 feedback records.');
+
+  const seen = new Set<string>();
+  return records.map((row, rowIndex) => {
+    const line = rowIndex + 2;
+    const feedbackId = String(row[index('feedback_id')] ?? '').trim();
+    const questionId = String(row[index('question_id')] ?? '').trim();
+    const commentText = String(row[index('comment_text')] ?? '');
+    if (!feedbackId || !questionId) {
+      throw new Error('CSV row ' + line + ' requires feedback_id and question_id.');
+    }
+    if (seen.has(feedbackId)) throw new Error('Duplicate feedback_id in CSV row ' + line + '.');
+    if (feedbackId.length > 100 || questionId.length > 100 || commentText.length > 20000) {
+      throw new Error('CSV row ' + line + ' exceeds a field length limit.');
+    }
+    seen.add(feedbackId);
+
+    let submittedAt: Date | undefined;
+    const rawDate = index('submitted_at') >= 0 ? String(row[index('submitted_at')] ?? '').trim() : '';
+    if (rawDate) {
+      submittedAt = new Date(rawDate);
+      if (Number.isNaN(submittedAt.getTime())) {
+        throw new Error('Invalid submitted_at in CSV row ' + line + '.');
+      }
+    }
+
+    const rawLanguage = index('language_hint') >= 0 ? String(row[index('language_hint')] ?? '').trim() : '';
+    return {
+      feedbackId,
+      questionId,
+      commentText,
+      languageHint: rawLanguage ? rawLanguage.slice(0, 20) : null,
+      ...(submittedAt ? { submittedAt } : {}),
+    };
+  });
+}
