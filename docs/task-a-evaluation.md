@@ -32,3 +32,15 @@ Maintain separate train and test sets. Never tune thresholds, vocabulary rules, 
 ## Interpretation
 
 Report class-level scores and confusion matrices in addition to accuracy because sentiment and aspect labels may be imbalanced. Evidence validity is a separate measure from sentiment accuracy. A high score on a small synthetic set is a code check, not evidence of generalization to a real university population. Record the data version, annotation guidance, model ID, prompt version, pipeline version, split strategy, and evaluation date with every formal experiment.
+
+## Run a repeatable baseline comparison
+
+Create separate `train.jsonl` and `test.jsonl` files using the schema above, with labels assigned by a human reviewer. Each row must include `feedback_id`, `text`, `sentiment`, and an `aspects` array using registered taxonomy codes.
+
+Run from the repository root:
+
+```powershell
+npm run evaluate:task-a -- --train .\\data\\train.jsonl --test .\\data\\test.jsonl --out .\\reports\\task-a-baseline.json
+```
+
+The report contains TF-IDF sentiment metrics and per-aspect precision/recall/F1 for the keyword aspect baseline, together with exact aspect-set match rate. The runner rejects overlapping training/test IDs and unregistered aspect codes. It does not generate human labels, evaluate the Groq prompt itself, or replace an independently annotated test set. Keep the input files out of Git when they contain any student information.
