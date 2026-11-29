@@ -8,6 +8,7 @@ import { PrismaService } from '../database/prisma.service.js';
 import { TaskAAnalysisService, type AnalyzedMention } from './task-a-analysis.service.js';
 import type { ImportBatchDto, ReviewFindingDto } from './task-a.dto.js';
 import { ASPECT_BY_CODE, TASK_A_PIPELINE_VERSION, TASK_A_PROMPT_VERSION } from './task-a.constants.js';
+import { consolidateMentions } from './consolidation.js';
 
 @Injectable()
 export class TaskAService {
@@ -244,15 +245,13 @@ export class TaskAService {
       }
     }
 
-    const groups = new Map<string, Array<{ recordId: number; feedbackId: string; mention: AnalyzedMention }>>();
-    for (const result of results) {
-      for (const mention of result.mentions) {
-        const key = mention.aspectCode + '::' + mention.reasonCategory;
-        const group = groups.get(key) ?? [];
-        group.push({ recordId: result.recordId, feedbackId: result.feedbackId, mention });
-        groups.set(key, group);
-      }
-    }
+    const consolidatedGroups = consolidateMentions(results.flatMap((result) =>
+      result.mentions.map((mention) => ({
+        recordId: result.recordId,
+        feedbackId: result.feedbackId,
+        mention,
+      })),
+    ));
 
     try {
       await this.prisma.$transaction(async (tx) => {
@@ -302,38 +301,28 @@ export class TaskAService {
           });
         }
 
-        for (const group of groups.values()) {
-          const counts = { positive: 0, negative: 0, neutral: 0, mixed: 0 };
-          for (const item of group) counts[item.mention.sentiment] += 1;
-          const dominant = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'neutral';
-          const findingType = dominant === 'positive' ? 'service_strength' : dominant === 'negative' ? 'service_weakness' : dominant === 'mixed' ? 'mixed' : 'observation';
-          const first = group[0];
-          const aspect = ASPECT_BY_CODE.get(first.mention.aspectCode);
-          const feedbackIds = [...new Set(group.map((item) => item.feedbackId))];
-          const descriptions = [...new Set(group.map((item) => item.mention.reasonDescription).filter((value): value is string => Boolean(value)))];
+        for (const group of consolidatedGroups) {
+          const aspect = ASPECT_BY_CODE.get(group.aspectCode);
+          const first = group.items[0];
           const finding = await tx.consolidatedFinding.create({
             data: {
               batchId,
               findingCode: 'FND-' + randomUUID().slice(0, 12).toUpperCase(),
-              aspectCode: first.mention.aspectCode,
-              proposedAspectLabel: first.mention.proposedAspectLabel,
-              reasonCategory: first.mention.reasonCategory,
-              findingType,
-              issueTitle: (aspect?.name ?? first.mention.proposedAspectLabel ?? first.mention.aspectCode) + ': ' + first.mention.reasonCategory.replaceAll('_', ' '),
-              issueSummary: descriptions.slice(0, 3).join(' ') || 'Feedback mentions ' + first.mention.reasonCategory.replaceAll('_', ' ') + '.',
-              uniqueFeedbackCount: feedbackIds.length,
-              mentionCount: group.length,
-              sentimentDistribution: counts,
-              minorityViews: group.filter((item) => item.mention.sentiment !== dominant).map((item) => ({
-                feedback_id: item.feedbackId,
-                sentiment: item.mention.sentiment,
-                summary: item.mention.reasonDescription ?? item.mention.reasonCategory,
-              })) as Prisma.InputJsonValue,
-              singleFeedbackSupport: feedbackIds.length === 1,
+              aspectCode: group.aspectCode,
+              proposedAspectLabel: group.proposedAspectLabel,
+              reasonCategory: group.reasonCategory,
+              findingType: group.findingType,
+              issueTitle: (aspect?.name ?? group.proposedAspectLabel ?? group.aspectCode) + ': ' + group.reasonCategory.replaceAll('_', ' '),
+              issueSummary: group.descriptions.slice(0, 3).join(' ') || 'Feedback mentions ' + group.reasonCategory.replaceAll('_', ' ') + '.',
+              uniqueFeedbackCount: group.feedbackIds.length,
+              mentionCount: group.items.length,
+              sentimentDistribution: group.sentimentDistribution,
+              minorityViews: group.minorityViews as Prisma.InputJsonValue,
+              singleFeedbackSupport: group.feedbackIds.length === 1,
             },
           });
           await tx.findingFeedback.createMany({
-            data: [...new Set(group.map((item) => item.recordId))].map((feedbackRecordId) => ({ findingId: finding.id, feedbackRecordId })),
+            data: [...new Set(group.items.map((item) => item.recordId))].map((feedbackRecordId) => ({ findingId: finding.id, feedbackRecordId })),
           });
         }
 
@@ -364,7 +353,7 @@ export class TaskAService {
               analyzedFeedbacks: analyzedCount,
               skippedFeedbacks: skippedCount,
               failedFeedbacks: failedCount,
-              totalFindings: groups.size,
+              totalFindings: consolidatedGroups.length,
               validEvidenceCount: validEvidence,
               invalidEvidenceCount: evidenceTotal - validEvidence,
             },
@@ -382,6 +371,6 @@ export class TaskAService {
     const analysed = results.filter((item) => item.status === 'analyzed').length;
     const skipped = results.filter((item) => item.status === 'skipped').length;
     const failed = results.filter((item) => item.status === 'failed').length;
-    return { batchId, status: failed === results.length ? 'failed' : failed > 0 ? 'partially_completed' : 'completed', totalFeedbacks: results.length, analyzed: analysed, skipped, failed, findings: groups.size };
+    return { batchId, status: failed === results.length ? 'failed' : failed > 0 ? 'partially_completed' : 'completed', totalFeedbacks: results.length, analyzed: analysed, skipped, failed, findings: consolidatedGroups.length };
   }
 }
