@@ -18,7 +18,12 @@ export class TaskAService {
   ) {}
 
   async importCsv(buffer: Buffer, filename: string, body: ImportBatchDto, userId: number) {
-    const records = parseFeedbackCsv(buffer);
+    let records;
+    try {
+      records = parseFeedbackCsv(buffer);
+    } catch (error) {
+      throw new BadRequestException(error instanceof Error ? error.message : 'The uploaded CSV is invalid.');
+    }
 
     const allowProposedAspects = body.allowProposedAspects === true || String(body.allowProposedAspects) === 'true';
     const maxAspectsPerFeedback = Math.min(10, Math.max(1, body.maxAspectsPerFeedback ?? 5));
