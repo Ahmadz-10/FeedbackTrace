@@ -74,17 +74,37 @@ export class TaskAAnalysisService {
     const qualityFlags = new Set<string>();
     if (containsRedactedSensitiveText(commentText)) qualityFlags.add('sensitive_data_redacted');
 
+    const cappedMentions = parsed.data.mentions.slice(maxAspects);
+    if (cappedMentions.length) qualityFlags.add('max_aspects_reached');
+    let unsupportedAspectCount = 0;
+
     for (const item of parsed.data.mentions.slice(0, maxAspects)) {
       const known = aspectSet.has(item.aspect_code);
-      if (!known && !options.allowProposedAspects) continue;
+      if (!known && !options.allowProposedAspects) {
+        unsupportedAspectCount++;
+        continue;
+      }
 
       const proposed = !known;
       const category = reasonSet.has(item.reason_category) ? item.reason_category : 'other_reason';
-      let searchFrom = 0;
-      const evidence = item.evidence_quotes.map((quote) => {
-        const start = safeText.indexOf(quote, searchFrom);
-        if (start >= 0) searchFrom = start + quote.length;
-        else qualityFlags.add('invalid_evidence');
+      if (!reasonSet.has(item.reason_category)) qualityFlags.add('unknown_reason_category');
+
+      const expectedReasonType = item.sentiment === 'positive'
+        ? 'satisfaction_driver'
+        : item.sentiment === 'negative'
+          ? 'dissatisfaction_driver'
+          : item.sentiment === 'neutral'
+            ? 'neutral_observation'
+            : null;
+      if (expectedReasonType && item.reason_type !== expectedReasonType) {
+        qualityFlags.add('reason_sentiment_mismatch');
+      }
+
+      // Validate every quote against the full sanitized source independently.
+      // Evidence order from an LLM must not cause false negatives.
+      const evidence = [...new Set(item.evidence_quotes)].map((quote) => {
+        const start = safeText.indexOf(quote);
+        if (start < 0) qualityFlags.add('invalid_evidence');
         return {
           quote,
           startChar: start >= 0 ? start : null,
@@ -114,7 +134,7 @@ export class TaskAAnalysisService {
       });
     }
 
-    if (mentions.length < parsed.data.mentions.length) qualityFlags.add('unsupported_aspect_dropped');
+    if (unsupportedAspectCount > 0) qualityFlags.add('unsupported_aspect_dropped');
     return { mentions, qualityFlags: [...qualityFlags], modelId: response.modelId };
   }
 }

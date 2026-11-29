@@ -74,4 +74,41 @@ describe('Task A analysis extraction', () => {
     await expect(service.analyzeComment('one two three four', { allowProposedAspects: false, maxAspects: 5 }))
       .rejects.toThrow(/schema/);
   });
+  it('validates evidence independently of quote order and deduplicates repeated quotes', async () => {
+    const { service } = createService({ mentions: [{
+      aspect_code: 'service_speed',
+      sentiment: 'negative',
+      reason_type: 'dissatisfaction_driver',
+      reason_category: 'long_waiting_time',
+      evidence_quotes: ['Baris kedua lambat.', 'Baris pertama lama.', 'Baris kedua lambat.'],
+    }] });
+    const source = 'Baris pertama lama. Baris kedua lambat.';
+    const result = await service.analyzeComment(source, { allowProposedAspects: false, maxAspects: 5 });
+    expect(result.mentions[0].evidence).toHaveLength(2);
+    expect(result.mentions[0].evidence.map((item) => item.status)).toEqual(['valid', 'valid']);
+  });
+
+  it('distinguishes output truncation from unsupported aspect codes', async () => {
+    const { service } = createService({ mentions: [
+      { aspect_code: 'service_speed', sentiment: 'negative', reason_type: 'dissatisfaction_driver', reason_category: 'long_waiting_time', evidence_quotes: ['antrean'] },
+      { aspect_code: 'staff_responsiveness', sentiment: 'negative', reason_type: 'dissatisfaction_driver', reason_category: 'slow_or_no_response', evidence_quotes: ['respon'] },
+    ] });
+    const result = await service.analyzeComment('antrean dan respon', { allowProposedAspects: false, maxAspects: 1 });
+    expect(result.mentions).toHaveLength(1);
+    expect(result.qualityFlags).toContain('max_aspects_reached');
+    expect(result.qualityFlags).not.toContain('unsupported_aspect_dropped');
+  });
+
+  it('flags a sentiment and reason-type mismatch for staff review', async () => {
+    const { service } = createService({ mentions: [{
+      aspect_code: 'service_speed',
+      sentiment: 'negative',
+      reason_type: 'satisfaction_driver',
+      reason_category: 'long_waiting_time',
+      evidence_quotes: ['antrean lama'],
+    }] });
+    const result = await service.analyzeComment('antrean lama', { allowProposedAspects: false, maxAspects: 5 });
+    expect(result.qualityFlags).toContain('reason_sentiment_mismatch');
+  });
+
 });
