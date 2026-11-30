@@ -54,6 +54,9 @@ export class TaskAAnalysisService {
       allowProposedAspects: options.allowProposedAspects,
     });
     const response = await this.groq.completeJson(system, user);
+    if (typeof response.content !== 'string' || !response.content.trim()) {
+      throw new Error('LLM response was empty.');
+    }
     let raw: unknown;
     try {
       raw = JSON.parse(response.content);
@@ -80,7 +83,9 @@ export class TaskAAnalysisService {
         continue;
       }
 
-      const proposed = !known;\n      if (proposed) qualityFlags.add('proposed_aspect_detected');\n      if (proposed && !item.aspect_label?.trim()) qualityFlags.add('proposed_aspect_label_missing');
+      const proposed = !known;
+      if (proposed) qualityFlags.add('proposed_aspect_detected');
+      if (proposed && !item.aspect_label?.trim()) qualityFlags.add('proposed_aspect_label_missing');
       const category = reasonSet.has(item.reason_category) ? item.reason_category : 'other_reason';
       if (!reasonSet.has(item.reason_category)) qualityFlags.add('unknown_reason_category');
 
