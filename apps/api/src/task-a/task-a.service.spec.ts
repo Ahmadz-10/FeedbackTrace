@@ -226,6 +226,30 @@ describe('Task A service orchestration', () => {
     expect(tx.feedbackAnalysis.create).toHaveBeenCalledTimes(2);
   });
 
+
+  it('persists reason type and generates a deterministic finding code on re-analysis', async () => {
+    const mention = {
+      aspectCode: 'service_speed', isProposedAspect: false, sentiment: 'negative',
+      reasonType: 'dissatisfaction_driver', reasonCategory: 'long_waiting_time',
+      evidence: [{ quote: 'Antrian lama', startChar: 0, endChar: 12, status: 'valid' }],
+    };
+    const { service, tx } = setupRunBatch(
+      [{ id: 1, feedbackId: 'F-1', commentText: 'Antrian lama' }],
+      async () => ({ mentions: [mention], qualityFlags: [], modelId: 'test-model' }),
+    );
+
+    await service.runBatch(7);
+    await service.runBatch(7);
+    expect(tx.consolidatedFinding.create).toHaveBeenCalledTimes(2);
+    const first = tx.consolidatedFinding.create.mock.calls[0][0].data;
+    const second = tx.consolidatedFinding.create.mock.calls[1][0].data;
+    expect(first.findingCode).toBe(second.findingCode);
+    expect(first.reasonType).toBe('dissatisfaction_driver');
+    expect(first.singleFeedbackSupport).toBe(true);
+    expect(first.uniqueFeedbackCount).toBe(1);
+  });
+
+
   it('does not create a consolidated finding from mentions with only invalid evidence', async () => {
     const mention = {
       aspectCode: 'service_speed', isProposedAspect: false, sentiment: 'negative',
