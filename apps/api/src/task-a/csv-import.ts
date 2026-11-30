@@ -1,4 +1,5 @@
 import { parse } from 'csv-parse/sync';
+import { TASK_A_CSV_MAX_BYTES } from './csv-upload.js';
 
 export interface FeedbackCsvRecord {
   feedbackId: string;
@@ -13,9 +14,20 @@ export interface FeedbackCsvRecord {
  * The source comment is preserved verbatim; only metadata fields are trimmed.
  */
 export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
+  if (buffer.byteLength > TASK_A_CSV_MAX_BYTES) {
+    throw new Error('The uploaded CSV exceeds the 10 MiB size limit.');
+  }
+
+  let decoded: string;
+  try {
+    decoded = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+  } catch {
+    throw new Error('The CSV must use valid UTF-8 encoding.');
+  }
+
   let rows: string[][];
   try {
-    rows = parse(buffer, {
+    rows = parse(decoded, {
       bom: true,
       skip_empty_lines: true,
       relax_column_count: false,
