@@ -23,10 +23,10 @@ export const TASK_A_EXTRACTION_PROMPT = [
   ...PROMPT_RULES,
   'Allowed aspect codes and labels: ' + ASPECT_TAXONOMY.map((x) => x.code + ' (' + x.name + ')').join(', '),
   'Allowed reason codes: ' + REASON_CATEGORIES.join(', '),
-].join('\\n');
+].join('\n');
 
 export const TASK_A_PROMPT_FINGERPRINT = createHash('sha256')
-  .update(TASK_A_PROMPT_VERSION + '\\n' + TASK_A_EXTRACTION_PROMPT)
+  .update(TASK_A_PROMPT_VERSION + '\n' + TASK_A_EXTRACTION_PROMPT)
   .digest('hex');
 
 export function buildTaskAExtractionPrompt(options: {
@@ -39,5 +39,5 @@ export function buildTaskAExtractionPrompt(options: {
     options.allowProposedAspects
       ? 'Unknown aspects may be proposed: use aspect_code "other" only for an unknown aspect and provide a concise aspect_label.'
       : 'Do not propose unknown aspects. Omit mentions whose aspect_code is not in the allowed taxonomy.',
-  ].join('\\n');
+  ].join('\n');
 }
