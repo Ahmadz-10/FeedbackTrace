@@ -18,6 +18,9 @@ export function redactSensitiveText(source: string): string {
   text = text.replace(/\b(?:nim|npm|nis|nisn|nik|student\s*id|nomor\s*induk\s*(?:mahasiswa|siswa))\s*[:#-]?\s*[A-Z0-9-]{5,}\b/gi, maskSensitiveMatch);
   text = text.replace(/(?<!\d)\d{16}(?!\d)/g, maskSensitiveMatch);
 
+  // URLs can contain private query tokens, invitation codes, or user-specific paths.
+  text = text.replace(/\bhttps?:\/\/[^\s<>"']+/gi, maskSensitiveMatch);
+
   // Indonesian mobile numbers (08... or +62 8...) with common separators.
   text = text.replace(/(?<!\w)(?:\+?62|0)8(?:[\s().-]*\d){8,12}(?!\w)/g, maskSensitiveMatch);
 
