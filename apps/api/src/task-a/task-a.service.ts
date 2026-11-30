@@ -7,7 +7,7 @@ import { Prisma } from '@feedbacktrace/database';
 import { PrismaService } from '../database/prisma.service.js';
 import { TaskAAnalysisService, type AnalyzedMention } from './task-a-analysis.service.js';
 import type { ImportBatchDto, ReviewFindingDto } from './task-a.dto.js';
-import { ASPECT_BY_CODE, TASK_A_PIPELINE_VERSION, TASK_A_PROMPT_VERSION } from './task-a.constants.js';
+import { ASPECT_BY_CODE, TASK_A_PIPELINE_VERSION, TASK_A_PROMPT_VERSION, TASK_A_SCHEMA_VERSION } from './task-a.constants.js';
 import { buildFindingSummary, buildFindingTitle, consolidateMentions } from './consolidation.js';
 import { validateFeedbackReferences } from './reference-validator.js';
 
@@ -307,7 +307,7 @@ export class TaskAService {
               modelId: result.modelId,
               promptVersion: TASK_A_PROMPT_VERSION,
               pipelineVersion: TASK_A_PIPELINE_VERSION,
-              schemaVersion: '1.0',
+              schemaVersion: TASK_A_SCHEMA_VERSION,
               qualityFlags: result.qualityFlags as Prisma.InputJsonValue,
               errorMessage: result.error,
               aspectMentions: {
@@ -381,7 +381,7 @@ export class TaskAService {
               promptVersion: TASK_A_PROMPT_VERSION,
               pipelineVersion: TASK_A_PIPELINE_VERSION,
               schemaVersion: '1.0',
-              taxonomyVersion: '1.0',
+              taxonomyVersion: TASK_A_SCHEMA_VERSION,
               decoding: { temperature: 0, jsonMode: true, maxCompletionTokens: 4096 },
             },
             stats: {
