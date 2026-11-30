@@ -69,7 +69,7 @@ describe('Task A service orchestration', () => {
 
   it('persists a valid import and queues its analysis job', async () => {
     const { service, prisma, queue } = setup();
-    const csv = Buffer.from('feedback_id,question_id,comment_text\nF-1,Q-1,"  Antrian   lama  "\\nF-2,Q-1,Petugas ramah');
+    const csv = Buffer.from('feedback_id,question_id,comment_text\nF-1,Q-1,"  Antrian   lama  "\nF-2,Q-1,Petugas ramah');
     const result = await service.importCsv(csv, 'students.csv', { title: 'November feedback' }, 3);
 
     expect(prisma.feedbackBatch.create).toHaveBeenCalledOnce();
