@@ -27,6 +27,14 @@ describe('Task A privacy filtering', () => {
     }
   });
 
+  it('redacts URLs while preserving character offsets', () => {
+    const source = 'Lihat https://portal.example.edu/reset?token=abc123 untuk bantuan';
+    const safe = redactSensitiveText(source);
+    expect(safe).not.toContain('portal.example.edu');
+    expect(safe.length).toBe(source.length);
+    expect(safe).toContain('untuk bantuan');
+  });
+
   it('leaves non-sensitive service text unchanged', () => {
     const source = 'Antrean di loket akademik berlangsung lama.';
     expect(redactSensitiveText(source)).toBe(source);
