@@ -200,6 +200,42 @@ describe('Task A service orchestration', () => {
     }));
   });
 
+
+  it('retries evidence that does not match the source before accepting the record', async () => {
+    let calls = 0;
+    const { service, analysis, tx } = setupRunBatch(
+      [{ id: 1, feedbackId: 'F-1', commentText: 'Antrian lama' }],
+      async () => {
+        calls += 1;
+        return calls === 1
+          ? {
+              mentions: [{
+                aspectCode: 'service_speed', isProposedAspect: false, sentiment: 'negative',
+                reasonType: 'dissatisfaction_driver', reasonCategory: 'long_waiting_time',
+                evidence: [{ quote: 'kalimat palsu', startChar: null, endChar: null, status: 'invalid' }],
+              }],
+              qualityFlags: ['invalid_evidence'], modelId: 'test-model',
+            }
+          : {
+              mentions: [{
+                aspectCode: 'service_speed', isProposedAspect: false, sentiment: 'negative',
+                reasonType: 'dissatisfaction_driver', reasonCategory: 'long_waiting_time',
+                evidence: [{ quote: 'Antrian lama', startChar: 0, endChar: 12, status: 'valid' }],
+              }],
+              qualityFlags: [], modelId: 'test-model',
+            };
+      },
+    );
+
+    const result = await service.runBatch(7);
+    expect(analysis.analyzeComment).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({ status: 'completed', findings: 1 });
+    expect(tx.feedbackAnalysis.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ qualityFlags: ['analysis_retried'] }),
+    }));
+  });
+
+
   it('persists partial failure when one feedback record exhausts its local retry budget', async () => {
     const mention = {
       aspectCode: 'service_speed', isProposedAspect: false, sentiment: 'negative',
