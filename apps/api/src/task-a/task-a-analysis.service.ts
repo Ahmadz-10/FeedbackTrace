@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { GroqService } from '../shared/groq.service.js';
 import { ASPECT_TAXONOMY, REASON_CATEGORIES } from '@feedbacktrace/contracts';
 import { containsRedactedSensitiveText, redactSensitiveText } from './privacy-filter.js';
+import { validateEvidenceQuotes } from './evidence-validator.js';
 
 const extractionSchema = z.object({
   mentions: z.array(z.object({
@@ -100,18 +101,10 @@ export class TaskAAnalysisService {
         qualityFlags.add('reason_sentiment_mismatch');
       }
 
-      // Validate every quote against the full sanitized source independently.
-      // Evidence order from an LLM must not cause false negatives.
-      const evidence = [...new Set(item.evidence_quotes)].map((quote) => {
-        const start = safeText.indexOf(quote);
-        if (start < 0) qualityFlags.add('invalid_evidence');
-        return {
-          quote,
-          startChar: start >= 0 ? start : null,
-          endChar: start >= 0 ? start + quote.length : null,
-          status: start >= 0 ? 'valid' as const : 'invalid' as const,
-        };
-      });
+      // Validate model quotes against both the outbound text and the original source.
+      // Offsets always refer to the original comment, never to model-supplied indices.
+      const evidence = validateEvidenceQuotes(commentText, [...new Set(item.evidence_quotes)], safeText);
+      if (evidence.some((entry) => entry.status === 'invalid')) qualityFlags.add('invalid_evidence');
 
       if (!evidence.length) qualityFlags.add('missing_evidence');
       const safeDescription = item.reason_description
