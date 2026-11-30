@@ -16,8 +16,8 @@ const extractionSchema = z.object({
     reason_category: z.string().trim().min(1).max(80),
     reason_description: z.string().trim().max(1000).optional(),
     evidence_quotes: z.array(z.string().min(1).max(1000)).max(3).default([]),
-  })).max(10),
-});
+  }).strict()).max(10),
+}).strict();
 
 export interface AnalyzedMention {
   aspectCode: string;
