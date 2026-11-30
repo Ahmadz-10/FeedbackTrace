@@ -38,14 +38,14 @@ export class ReviewFindingDto {
   @IsOptional()
   @IsString()
   @MinLength(1)
-  @Matches(/\\S/, { message: 'issueTitle cannot contain only whitespace.' })
+  @Matches(/\S/, { message: 'issueTitle cannot contain only whitespace.' })
   @MaxLength(255)
   issueTitle?: string;
 
   @IsOptional()
   @IsString()
   @MinLength(1)
-  @Matches(/\\S/, { message: 'issueSummary cannot contain only whitespace.' })
+  @Matches(/\S/, { message: 'issueSummary cannot contain only whitespace.' })
   @MaxLength(2000)
   issueSummary?: string;
 }
