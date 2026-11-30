@@ -17,7 +17,7 @@ export class TaskAController {
     storage: memoryStorage(),
     limits: { fileSize: 10 * 1024 * 1024 },
     fileFilter: (_request, file, callback) => {
-      if (!/\\.csv$/i.test(file.originalname)) {
+      if (!/\.csv$/i.test(file.originalname)) {
         callback(new BadRequestException('Only .csv files are accepted.'), false);
         return;
       }
