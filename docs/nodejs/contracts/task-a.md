@@ -53,6 +53,14 @@ NestJS DTOs transform form-data values before validation. Boolean form values ac
 
 Review history records reviewer, action, previous/new status, note, and changes.
 
+## Upload, encoding, preprocessing, and privacy
+
+CSV uploads accept a `.csv` filename and a supported CSV MIME type and are limited to 10 MiB. The import boundary also checks the byte limit and decodes UTF-8 strictly; invalid byte sequences, malformed CSV, inconsistent columns, duplicate headers, missing required headers, duplicate feedback IDs, invalid dates, and over-limit records are rejected with an explicit import error.
+
+The original parsed comment is saved unchanged in `FeedbackRecord.commentText`. A separate `normalizedText` copy is created for future analytics/search: NFC Unicode normalization, BOM removal, CRLF normalization, horizontal whitespace collapse, and outer whitespace trimming. Normalized character positions are not evidence positions. The LLM evidence workflow continues to use the original `commentText`, and offsets always refer to that original field.
+
+Privacy filtering is length-preserving for matched patterns and runs before external Groq inference. It currently covers email addresses, explicitly labelled names, labelled student/national identifiers, 16-digit national identifiers, Indonesian mobile numbers, and HTTP(S) URLs. This is heuristic redaction, not exhaustive PII detection; staff must not treat it as a guarantee that all personal data has been removed.
+
 ## Evidence rules
 
 An evidence quote is valid only when it is an exact, non-empty substring of the original `commentText`. Character offsets are calculated by Node.js using JavaScript string indexing (UTF-16 code units), never accepted from the model. A quote available only in the redacted outbound text is not proof of a quote in the original source. Invalid evidence must remain marked invalid and must not support a finding. Duplicate, empty, missing, and redaction-only quotes are tested separately.
