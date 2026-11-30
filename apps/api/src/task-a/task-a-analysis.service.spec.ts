@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { TaskAAnalysisService } from './task-a-analysis.service.js';
+import { buildTaskAExtractionPrompt, TASK_A_PROMPT_FINGERPRINT } from './prompts/extraction-v2.js';
 
 function createService(content: unknown) {
   const groq = {
     model: 'test-model',
-    completeJson: vi.fn().mockResolvedValue({ content: JSON.stringify(content), modelId: 'test-model' }),
+    completeJson: vi.fn().mockResolvedValue({ content: typeof content === 'string' ? content : JSON.stringify(content), modelId: 'test-model' }),
   };
   return { service: new TaskAAnalysisService(groq as never), groq };
 }
@@ -109,6 +110,79 @@ describe('Task A analysis extraction', () => {
     }] });
     const result = await service.analyzeComment('antrean lama', { allowProposedAspects: false, maxAspects: 5 });
     expect(result.qualityFlags).toContain('reason_sentiment_mismatch');
+  });
+
+  it('extracts multiple aspects with sentiment assigned independently', async () => {
+    const { service } = createService({ mentions: [
+      { aspect_code: 'staff_professionalism', sentiment: 'positive', reason_type: 'satisfaction_driver',
+        reason_category: 'helpful_professional_staff', evidence_quotes: ['Petugas ramah'] },
+      { aspect_code: 'service_speed', sentiment: 'negative', reason_type: 'dissatisfaction_driver',
+        reason_category: 'long_waiting_time', evidence_quotes: ['antrean lama'] },
+    ] });
+    const result = await service.analyzeComment('Petugas ramah, tetapi antrean lama.', {
+      allowProposedAspects: false, maxAspects: 5,
+    });
+    expect(result.mentions).toHaveLength(2);
+    expect(result.mentions.map((item) => [item.aspectCode, item.sentiment])).toEqual([
+      ['staff_professionalism', 'positive'],
+      ['service_speed', 'negative'],
+    ]);
+  });
+
+  it('keeps neutral statements distinct from positive and negative sentiment', async () => {
+    const { service } = createService({ mentions: [{
+      aspect_code: 'service_availability', sentiment: 'neutral', reason_type: 'neutral_observation',
+      reason_category: 'other_reason', evidence_quotes: ['Loket buka pukul delapan'],
+    }] });
+    const result = await service.analyzeComment('Loket buka pukul delapan.', {
+      allowProposedAspects: false, maxAspects: 5,
+    });
+    expect(result.mentions[0]).toMatchObject({
+      sentiment: 'neutral', reasonType: 'neutral_observation', reasonCategory: 'other_reason',
+    });
+    expect(result.qualityFlags).not.toContain('reason_sentiment_mismatch');
+  });
+
+  it('retains a proposed aspect label and emits an explicit quality flag', async () => {
+    const { service } = createService({ mentions: [{
+      aspect_code: 'campus_parking', aspect_label: 'Parkir kampus', sentiment: 'negative',
+      reason_type: 'dissatisfaction_driver', reason_category: 'other_reason',
+      evidence_quotes: ['parkir penuh'],
+    }] });
+    const result = await service.analyzeComment('parkir penuh', { allowProposedAspects: true, maxAspects: 5 });
+    expect(result.mentions[0]).toMatchObject({
+      aspectCode: 'other', isProposedAspect: true, proposedAspectLabel: 'Parkir kampus',
+    });
+    expect(result.qualityFlags).toContain('proposed_aspect_detected');
+  });
+
+  it('maps unknown reason categories to other_reason with a quality flag', async () => {
+    const { service } = createService({ mentions: [{
+      aspect_code: 'service_speed', sentiment: 'negative', reason_type: 'dissatisfaction_driver',
+      reason_category: 'made_up_reason', evidence_quotes: ['antrean lama'],
+    }] });
+    const result = await service.analyzeComment('antrean lama', { allowProposedAspects: false, maxAspects: 5 });
+    expect(result.mentions[0].reasonCategory).toBe('other_reason');
+    expect(result.qualityFlags).toContain('unknown_reason_category');
+  });
+
+  it('rejects an empty completion and malformed JSON explicitly', async () => {
+    const empty = createService('');
+    await expect(empty.service.analyzeComment('komentar', { allowProposedAspects: false, maxAspects: 5 }))
+      .rejects.toThrow(/empty/i);
+    const malformed = createService('{invalid json');
+    await expect(malformed.service.analyzeComment('komentar', { allowProposedAspects: false, maxAspects: 5 }))
+      .rejects.toThrow(/valid JSON/i);
+  });
+
+  it('uses a versioned prompt with aspect-level negation, mixed and neutral instructions', () => {
+    const prompt = buildTaskAExtractionPrompt({ maxAspects: 4, allowProposedAspects: false });
+    expect(prompt).toContain('Assign sentiment independently to each aspect');
+    expect(prompt).toContain('Treat negation');
+    expect(prompt).toContain('Use neutral for factual statements');
+    expect(prompt).toContain('Use mixed only when the same aspect');
+    expect(prompt).toContain('return no more than 4 mentions');
+    expect(TASK_A_PROMPT_FINGERPRINT).toMatch(/^[a-f0-9]{64}$/);
   });
 
 });
