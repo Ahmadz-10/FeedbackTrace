@@ -12,6 +12,7 @@ import { ASPECT_BY_CODE, TASK_A_PIPELINE_VERSION, TASK_A_PROMPT_VERSION, TASK_A_
 import { buildFindingSummary, buildFindingTitle, consolidateMentions } from './consolidation.js';
 import { validateFeedbackReferences } from './reference-validator.js';
 import { TASK_A_PROMPT_FINGERPRINT } from './prompts/extraction-v2.js';
+import { withAnalysisRetry } from './retry-handler.js';
 
 @Injectable()
 export class TaskAService {
@@ -261,11 +262,24 @@ export class TaskAService {
         continue;
       }
       try {
-        const analyzed = await this.analysis.analyzeComment(record.commentText, {
-          allowProposedAspects: options.allowProposedAspects ?? false,
-          maxAspects: options.maxAspectsPerFeedback ?? 5,
-          languageHint: record.languageHint ?? undefined,
-        });
+        let analysisAttempts = 0;
+        const analyzed = await withAnalysisRetry(
+          async () => {
+            analysisAttempts += 1;
+            return this.analysis.analyzeComment(record.commentText, {
+              allowProposedAspects: options.allowProposedAspects ?? false,
+              maxAspects: options.maxAspectsPerFeedback ?? 5,
+              languageHint: record.languageHint ?? undefined,
+            });
+          },
+          {
+            attempts: 2,
+            delayMs: 100,
+            shouldRetry: (error) => error instanceof Error
+              && !error.message.includes('GROQ_API_KEY is not configured'),
+          },
+        );
+        if (analysisAttempts > 1) analyzed.qualityFlags.push('analysis_retried');
         results.push({
           recordId: record.id, feedbackId: record.feedbackId, commentText: record.commentText,
           status: 'analyzed', mentions: analyzed.mentions, qualityFlags: analyzed.qualityFlags, modelId: analyzed.modelId,
