@@ -4,34 +4,89 @@
 
 Task A owns CSV feedback ingestion, privacy filtering, aspect/sentiment/reason extraction, evidence validation, finding consolidation, and staff review. Task B must consume only findings whose `reviewStatus` is `approved`. IPA, survey imports, document retrieval, RAG, and recommendations remain outside Task A.
 
-## Shared taxonomy and enums
+## Canonical schemas and versions
 
-The canonical Zod definitions live in `packages/contracts/src/task-a.ts`.
+The canonical Zod definitions live in `packages/contracts/src/task-a.ts`. Import them from `@feedbacktrace/contracts`; do not create duplicate frontend, worker, or API taxonomies.
+
+- `TASK_A_SCHEMA_VERSION`: `1.0`
+- `TASK_A_PROMPT_VERSION`: `extraction_v2`
+- `TASK_A_PIPELINE_VERSION`: `task-a-node-1.1.0`
+
+Every analysis record and batch metadata must record the schema, prompt, and pipeline versions used. Bump the relevant version when a change alters the output contract or extraction behavior.
+
+## Taxonomy and status enums
 
 - Sentiment: `positive`, `negative`, `neutral`, `mixed`.
-- Strength: `low`, `medium`, `high`.
+- Sentiment strength: `low`, `medium`, `high`.
 - Reason type: `satisfaction_driver`, `dissatisfaction_driver`, `neutral_observation`.
 - Finding type: `service_strength`, `service_weakness`, `mixed`, `observation`.
 - Review status: `pending_review`, `approved`, `rejected`.
+- Batch status: `pending`, `processing`, `completed`, `partially_completed`, `failed`.
+- Feedback analysis status: `analyzed`, `skipped`, `failed`.
 
-The file also owns the ten aspect codes and eleven reason categories. Do not redefine these lists in the web app or worker.
+The taxonomy contains ten aspect codes and eleven reason categories. An unknown aspect may be retained as a proposed label only when the import option enables proposed aspects; it is persisted using aspect code `other` and its explicit proposed label. Unknown reason categories are normalized to `other_reason` by the analysis pipeline and must carry a quality flag.
 
 ## CSV input
 
-Required headers: `feedback_id`, `question_id`, and `comment_text`. Optional headers: `submitted_at`, `language_hint`. Feedback IDs must be unique within a batch. Source comment text is retained as supplied; privacy-redacted text is only for third-party inference and must not replace the evidence source.
+Required headers: `feedback_id`, `question_id`, and `comment_text`. Optional headers: `submitted_at`, `language_hint`. Feedback IDs must be unique within a batch. Identifier fields are limited to 100 characters, comments to 20,000 characters, language hints to 20 characters, and a batch to 5,000 records. Empty comments are allowed through ingestion so they can be persisted as skipped records with quality flags. Source comment text is retained as supplied; privacy-redacted text is only for third-party inference and must not replace the evidence source.
+
+## Import batch request
+
+`importBatchSchema` validates the optional multipart metadata:
+
+| Field | Type | Rule |
+|---|---|---|
+| `title` | string | Maximum 255 characters |
+| `source` | string | Maximum 100 characters |
+| `allowProposedAspects` | boolean | Optional |
+| `maxAspectsPerFeedback` | integer | 1–10, optional |
+
+NestJS DTOs transform form-data values before validation. Boolean form values accept only `true` or `false`; malformed strings must fail validation rather than silently becoming false.
+
+## Review request
+
+`taskAReviewSchema` and `ReviewFindingDto` accept:
+
+- `approve`: may include an optional note, but no title or summary changes.
+- `reject`: may include an optional note, but no title or summary changes.
+- `edit`: must change at least one non-empty `issueTitle` (maximum 255 characters) or `issueSummary` (maximum 2,000 characters). An edit keeps the finding in `pending_review`; approval is a separate action.
+
+Review history records reviewer, action, previous/new status, note, and changes.
 
 ## Evidence rules
 
-An evidence quote is valid only when it is an exact, non-empty substring of the original `commentText`. Character offsets are calculated by Node.js using JavaScript string indexing (UTF-16 code units), never accepted from the model. A quote available only in the redacted outbound text is not proof of a quote in the original source. Invalid evidence must remain marked invalid and must not support a finding.
+An evidence quote is valid only when it is an exact, non-empty substring of the original `commentText`. Character offsets are calculated by Node.js using JavaScript string indexing (UTF-16 code units), never accepted from the model. A quote available only in the redacted outbound text is not proof of a quote in the original source. Invalid evidence must remain marked invalid and must not support a finding. Duplicate, empty, missing, and redaction-only quotes are tested separately.
 
 ## Finding references and consolidation
 
-Every finding feedback link must resolve to a record in the same batch, and its feedback ID must match that record. Counts and sentiment distributions are calculated from distinct feedback records, not raw mention counts. Preserve single-feedback findings and minority viewpoints. Proposed aspects are represented by the `other` code plus their explicit proposed label.
+Every finding feedback link must resolve to a record in the same batch, and its feedback ID must match that record. Counts and sentiment distributions are calculated from distinct feedback records, not raw mention counts. Preserve single-feedback findings and minority viewpoints. Proposed aspects are represented by the `other` code plus their explicit proposed label. A deterministic finding code is derived from the batch ID, aspect identity/proposed label, and reason category so a retry of the same batch does not create an alternate identity for the same group.
 
-## Review and Task B handoff
+## Task B approved-finding payload
 
-Staff actions are `approve`, `edit`, or `reject`. An edit must change a title or summary; only approved findings are eligible for downstream Task B consumption. Review history records reviewer, action, previous/new status, note, and changes.
+The Task A export projection is validated by `taskAApprovedFindingSchema` and is compatible with Task B's `approvedFindingSchema`:
+
+```ts
+{
+  findingId: string;
+  reviewStatus: 'approved';
+  aspectCode: string;
+  issueTitle: string;
+  issueSummary: string;
+  uniqueFeedbackCount: number;
+  sentimentDistribution: Record<string, number>;
+}
+```
+
+Only records with `reviewStatus === 'approved'` may be projected into this payload. Keep the contract aligned with `packages/contracts/src/task-b.ts`; coordinate changes to shared contracts with the Task B developer.
+
+## Database and migration
+
+Prisma models and the initial PostgreSQL migration are maintained in `packages/database/prisma/`. The repository CI runs Prisma client generation and applies migrations to a newly provisioned PostgreSQL 17 service before building and testing. Developers should also verify `npm run db:deploy` against a disposable empty local database before release; never reset a database containing real feedback to perform this check.
+
+## Contract tests
+
+`apps/api/src/task-a/task-a-contracts.spec.ts` verifies taxonomy cardinality/uniqueness, CSV schema boundaries, import options, batch/analysis statuses, review cross-field validation, and compatibility of the Task A approved payload with Task B. DTO tests separately verify class-transformer and class-validator behavior for multipart requests.
 
 ## Versioning and privacy
 
-Pipeline and prompt versions are recorded with analysis metadata. Never commit real student identifiers, private feedback exports, credentials, or `.env` files. Shared schema, Prisma, authentication, and shared AI service changes require coordination with Task B.
+Never commit real student identifiers, private feedback exports, credentials, or `.env` files. Privacy redaction is heuristic and is not guaranteed to detect every personally identifying value. Shared schema, Prisma, authentication, and shared AI service changes require coordination with Task B.
