@@ -362,10 +362,11 @@ export class TaskAService {
           const finding = await tx.consolidatedFinding.create({
             data: {
               batchId,
-              findingCode: 'FND-' + createHash('sha256').update(JSON.stringify([batchId, group.aspectCode, group.proposedAspectLabel, group.reasonCategory])).digest('hex').slice(0, 12).toUpperCase(),
+              findingCode: 'FND-' + createHash('sha256').update(JSON.stringify([batchId, group.aspectCode, group.proposedAspectLabel, group.reasonType, group.reasonCategory])).digest('hex').slice(0, 12).toUpperCase(),
               aspectCode: group.aspectCode,
               proposedAspectLabel: group.proposedAspectLabel,
               reasonCategory: group.reasonCategory,
+              reasonType: group.reasonType,
               findingType: group.findingType,
               issueTitle: buildFindingTitle(group, aspect?.name),
               issueSummary: buildFindingSummary(group),
