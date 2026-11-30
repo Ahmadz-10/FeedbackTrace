@@ -27,6 +27,14 @@ describe('Task A CSV import validation', () => {
     expect(() => parseFeedbackCsv(csv('feedback_id,question_id,comment_text\nF-1,Q-1,' + 'x'.repeat(20001)))).toThrow(/length/);
   });
 
+  it('rejects invalid UTF-8 instead of silently replacing bytes', () => {
+    expect(() => parseFeedbackCsv(Buffer.from([0xc3, 0x28]))).toThrow(/UTF-8/);
+  });
+
+  it('rejects files above the 10 MiB import limit before parsing', () => {
+    expect(() => parseFeedbackCsv(Buffer.alloc(10 * 1024 * 1024 + 1))).toThrow(/10 MiB/);
+  });
+
   it('rejects a header-only CSV', () => {
     expect(() => parseFeedbackCsv(csv('feedback_id,question_id,comment_text'))).toThrow(/no feedback records/);
   });
