@@ -2,13 +2,14 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { parseFeedbackCsv } from './csv-import.js';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Prisma } from '@feedbacktrace/database';
 import { PrismaService } from '../database/prisma.service.js';
 import { TaskAAnalysisService, type AnalyzedMention } from './task-a-analysis.service.js';
 import type { ImportBatchDto, ReviewFindingDto } from './task-a.dto.js';
 import { ASPECT_BY_CODE, TASK_A_PIPELINE_VERSION, TASK_A_PROMPT_VERSION } from './task-a.constants.js';
 import { buildFindingSummary, buildFindingTitle, consolidateMentions } from './consolidation.js';
+import { validateFeedbackReferences } from './reference-validator.js';
 
 @Injectable()
 export class TaskAService {
@@ -273,13 +274,20 @@ export class TaskAService {
       }
     }
 
-    const consolidatedGroups = consolidateMentions(results.flatMap((result) =>
-      result.mentions.map((mention) => ({
-        recordId: result.recordId,
-        feedbackId: result.feedbackId,
-        mention,
-      })),
-    ));
+    // A mention without at least one verified quote cannot support a finding.
+    const eligibleMentions = results.flatMap((result) =>
+      result.mentions
+        .filter((mention) => mention.evidence.some((evidence) => evidence.status === 'valid'))
+        .map((mention) => ({ recordId: result.recordId, feedbackId: result.feedbackId, mention })),
+    );
+    const references = validateFeedbackReferences(
+      batch.records.map((record) => ({ recordId: record.id, feedbackId: record.feedbackId })),
+      eligibleMentions.map(({ recordId, feedbackId }) => ({ recordId, feedbackId })),
+    );
+    if (references.some((reference) => !reference.valid)) {
+      throw new Error('Finding consolidation contains a feedback reference outside its source batch.');
+    }
+    const consolidatedGroups = consolidateMentions(eligibleMentions);
 
     try {
       await this.prisma.$transaction(async (tx) => {
@@ -335,7 +343,7 @@ export class TaskAService {
           const finding = await tx.consolidatedFinding.create({
             data: {
               batchId,
-              findingCode: 'FND-' + randomUUID().slice(0, 12).toUpperCase(),
+              findingCode: 'FND-' + createHash('sha256').update(JSON.stringify([batchId, group.aspectCode, group.proposedAspectLabel, group.reasonCategory])).digest('hex').slice(0, 12).toUpperCase(),
               aspectCode: group.aspectCode,
               proposedAspectLabel: group.proposedAspectLabel,
               reasonCategory: group.reasonCategory,
