@@ -27,6 +27,14 @@ describe('Task A privacy filtering', () => {
     }
   });
 
+  it('redacts explicitly labelled personal names', () => {
+    const source = 'Nama: Ahmad Aliif mengajukan keluhan';
+    const safe = redactSensitiveText(source);
+    expect(safe).not.toContain('Ahmad Aliif');
+    expect(safe.length).toBe(source.length);
+    expect(safe).toContain('mengajukan keluhan');
+  });
+
   it('redacts URLs while preserving character offsets', () => {
     const source = 'Lihat https://portal.example.edu/reset?token=abc123 untuk bantuan';
     const safe = redactSensitiveText(source);
