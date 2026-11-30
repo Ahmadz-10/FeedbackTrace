@@ -56,6 +56,35 @@ function setup() {
   return { service, prisma, queue, tx, batch };
 }
 
+function setupRunBatch(records: Array<{ id: number; feedbackId: string; commentText: string; languageHint?: string | null }>, analyzeComment: (text: string) => Promise<any>) {
+  const tx = {
+    feedbackAnalysis: {
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      create: vi.fn().mockResolvedValue({ id: 1 }),
+    },
+    consolidatedFinding: {
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      create: vi.fn().mockResolvedValue({ id: 501 }),
+    },
+    feedbackRecord: { update: vi.fn().mockResolvedValue({}) },
+    findingFeedback: { createMany: vi.fn().mockResolvedValue({ count: 1 }) },
+    feedbackBatch: { update: vi.fn().mockResolvedValue({}) },
+  };
+  const prisma = {
+    feedbackBatch: {
+      findUnique: vi.fn().mockResolvedValue({
+        id: 7, options: { allowProposedAspects: false, maxAspectsPerFeedback: 5 }, records,
+      }),
+      update: vi.fn().mockResolvedValue({}),
+    },
+    findingReview: { count: vi.fn().mockResolvedValue(0) },
+    $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+  };
+  const analysis = { analyzeComment: vi.fn(analyzeComment) };
+  const service = new TaskAService(prisma as never, analysis as never, {} as never);
+  return { service, prisma, analysis, tx };
+}
+
 describe('Task A service orchestration', () => {
   beforeEach(() => vi.clearAllMocks());
 
@@ -147,4 +176,71 @@ describe('Task A service orchestration', () => {
     expect(tx.consolidatedFinding.update).not.toHaveBeenCalled();
     expect(tx.findingReview.create).not.toHaveBeenCalled();
   });
+  it('retries one failed record analysis without retrying the whole batch', async () => {
+    let calls = 0;
+    const mention = {
+      aspectCode: 'service_speed', isProposedAspect: false, sentiment: 'negative',
+      reasonType: 'dissatisfaction_driver', reasonCategory: 'long_waiting_time',
+      evidence: [{ quote: 'Antrian sangat lama', startChar: 0, endChar: 19, status: 'valid' }],
+    };
+    const { service, analysis, tx } = setupRunBatch(
+      [{ id: 1, feedbackId: 'F-1', commentText: 'Antrian sangat lama' }],
+      async () => {
+        calls += 1;
+        if (calls === 1) throw new Error('Temporary provider failure');
+        return { mentions: [mention], qualityFlags: [], modelId: 'test-model' };
+      },
+    );
+
+    const result = await service.runBatch(7);
+    expect(analysis.analyzeComment).toHaveBeenCalledTimes(2);
+    expect(result).toMatchObject({ status: 'completed', analyzed: 1, failed: 0, findings: 1 });
+    expect(tx.feedbackAnalysis.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ qualityFlags: ['analysis_retried'] }),
+    }));
+  });
+
+  it('persists partial failure when one feedback record exhausts its local retry budget', async () => {
+    const mention = {
+      aspectCode: 'service_speed', isProposedAspect: false, sentiment: 'negative',
+      reasonType: 'dissatisfaction_driver', reasonCategory: 'long_waiting_time',
+      evidence: [{ quote: 'Antrian lama', startChar: 0, endChar: 12, status: 'valid' }],
+    };
+    const { service, analysis, tx } = setupRunBatch(
+      [
+        { id: 1, feedbackId: 'F-1', commentText: 'Antrian lama' },
+        { id: 2, feedbackId: 'F-2', commentText: 'Komentar gagal' },
+      ],
+      async (text) => {
+        if (text === 'Komentar gagal') throw new Error('Repeated model error');
+        return { mentions: [mention], qualityFlags: [], modelId: 'test-model' };
+      },
+    );
+
+    const result = await service.runBatch(7);
+    expect(analysis.analyzeComment).toHaveBeenCalledTimes(3);
+    expect(result).toMatchObject({ status: 'partially_completed', analyzed: 1, failed: 1, totalFeedbacks: 2 });
+    expect(tx.feedbackBatch.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'partially_completed' }),
+    }));
+    expect(tx.feedbackAnalysis.create).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not create a consolidated finding from mentions with only invalid evidence', async () => {
+    const mention = {
+      aspectCode: 'service_speed', isProposedAspect: false, sentiment: 'negative',
+      reasonType: 'dissatisfaction_driver', reasonCategory: 'long_waiting_time',
+      evidence: [{ quote: 'fabricated quote', startChar: null, endChar: null, status: 'invalid' }],
+    };
+    const { service, tx } = setupRunBatch(
+      [{ id: 1, feedbackId: 'F-1', commentText: 'Antrian lama' }],
+      async () => ({ mentions: [mention], qualityFlags: ['invalid_evidence'], modelId: 'test-model' }),
+    );
+
+    const result = await service.runBatch(7);
+    expect(result.findings).toBe(0);
+    expect(tx.consolidatedFinding.create).not.toHaveBeenCalled();
+    expect(tx.findingFeedback.createMany).not.toHaveBeenCalled();
+  });
+
 });
