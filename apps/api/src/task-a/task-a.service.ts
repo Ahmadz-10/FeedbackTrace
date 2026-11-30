@@ -11,6 +11,7 @@ import type { ImportBatchDto, ReviewFindingDto } from './task-a.dto.js';
 import { ASPECT_BY_CODE, TASK_A_PIPELINE_VERSION, TASK_A_PROMPT_VERSION, TASK_A_SCHEMA_VERSION } from './task-a.constants.js';
 import { buildFindingSummary, buildFindingTitle, consolidateMentions } from './consolidation.js';
 import { validateFeedbackReferences } from './reference-validator.js';
+import { TASK_A_PROMPT_FINGERPRINT } from './prompts/extraction-v2.js';
 
 @Injectable()
 export class TaskAService {
@@ -310,6 +311,7 @@ export class TaskAService {
               provider: result.modelId ? 'groq' : null,
               modelId: result.modelId,
               promptVersion: TASK_A_PROMPT_VERSION,
+              promptFingerprint: TASK_A_PROMPT_FINGERPRINT,
               pipelineVersion: TASK_A_PIPELINE_VERSION,
               schemaVersion: TASK_A_SCHEMA_VERSION,
               qualityFlags: result.qualityFlags as Prisma.InputJsonValue,
