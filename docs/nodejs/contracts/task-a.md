@@ -67,7 +67,7 @@ An evidence quote is valid only when it is an exact, non-empty substring of the 
 
 ## Finding references and consolidation
 
-Every finding feedback link must resolve to a record in the same batch, and its feedback ID must match that record. Counts and sentiment distributions are calculated from distinct feedback records, not raw mention counts. Preserve single-feedback findings and minority viewpoints. Proposed aspects are represented by the `other` code plus their explicit proposed label. A deterministic finding code is derived from the batch ID, aspect identity/proposed label, and reason category so a retry of the same batch does not create an alternate identity for the same group.
+Every finding feedback link must resolve to a record in the same batch, and its feedback ID must match that record. Grouping identity includes aspect identity/proposed label, reason type, and reason category. Counts and sentiment distributions are calculated from distinct feedback records, not raw mention counts. Preserve single-feedback findings and minority viewpoints across separate reason groups for the same aspect. Proposed aspects are represented by the `other` code plus their explicit proposed label. A deterministic finding code is derived from the batch ID, aspect identity/proposed label, reason type, and reason category so a retry of the same batch does not create an alternate identity for the same group. The nullable `reasonType` column was added through an additive Prisma migration; coordinate this shared schema migration with the Task B developer before merging.
 
 ## Task B approved-finding payload
 
