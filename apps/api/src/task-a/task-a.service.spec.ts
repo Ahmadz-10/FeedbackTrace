@@ -69,10 +69,15 @@ describe('Task A service orchestration', () => {
 
   it('persists a valid import and queues its analysis job', async () => {
     const { service, prisma, queue } = setup();
-    const csv = Buffer.from('feedback_id,question_id,comment_text\nF-1,Q-1,Antrian lama\nF-2,Q-1,Petugas ramah');
+    const csv = Buffer.from('feedback_id,question_id,comment_text\nF-1,Q-1,"  Antrian   lama  "\\nF-2,Q-1,Petugas ramah');
     const result = await service.importCsv(csv, 'students.csv', { title: 'November feedback' }, 3);
 
     expect(prisma.feedbackBatch.create).toHaveBeenCalledOnce();
+    const createdBatch = prisma.feedbackBatch.create.mock.calls[0][0];
+    expect(createdBatch.data.records.createMany.data[0]).toMatchObject({
+      commentText: '  Antrian   lama  ',
+      normalizedText: 'Antrian lama',
+    });
     expect(queue.add).toHaveBeenCalledWith('analyze-batch', { batchId: 7 }, expect.objectContaining({ jobId: 'task-a-batch-7' }));
     expect(prisma.feedbackBatch.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 7 },
