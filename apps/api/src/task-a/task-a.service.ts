@@ -264,13 +264,19 @@ export class TaskAService {
       try {
         let analysisAttempts = 0;
         const analyzed = await withAnalysisRetry(
-          async () => {
+          async (attempt) => {
             analysisAttempts += 1;
-            return this.analysis.analyzeComment(record.commentText, {
+            const analyzed = await this.analysis.analyzeComment(record.commentText, {
               allowProposedAspects: options.allowProposedAspects ?? false,
               maxAspects: options.maxAspectsPerFeedback ?? 5,
               languageHint: record.languageHint ?? undefined,
             });
+            const evidenceFailed = analyzed.qualityFlags.includes('invalid_evidence')
+              || analyzed.qualityFlags.includes('missing_evidence');
+            if (evidenceFailed && attempt < 2) {
+              throw new Error('LLM evidence did not pass source validation; retrying this feedback record.');
+            }
+            return analyzed;
           },
           {
             attempts: 2,
