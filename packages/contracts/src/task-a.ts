@@ -5,13 +5,23 @@ export const sentimentStrengthSchema = z.enum(['low', 'medium', 'high']);
 export const reasonTypeSchema = z.enum(['satisfaction_driver', 'dissatisfaction_driver', 'neutral_observation']);
 export const findingTypeSchema = z.enum(['service_strength', 'service_weakness', 'mixed', 'observation']);
 export const reviewStatusSchema = z.enum(['pending_review', 'approved', 'rejected']);
+export const batchStatusSchema = z.enum(['pending', 'processing', 'completed', 'partially_completed', 'failed']);
+export const analysisStatusSchema = z.enum(['analyzed', 'skipped', 'failed']);
 
 export const feedbackCsvRowSchema = z.object({
   feedback_id: z.string().trim().min(1).max(100),
   question_id: z.string().trim().min(1).max(100),
+  // Blank comments remain importable so the pipeline can persist a skipped record and quality flag.
   comment_text: z.string().max(20000),
   submitted_at: z.string().optional().nullable(),
   language_hint: z.string().max(20).optional().nullable(),
+});
+
+export const importBatchSchema = z.object({
+  title: z.string().max(255).optional(),
+  source: z.string().max(100).optional(),
+  allowProposedAspects: z.boolean().optional(),
+  maxAspectsPerFeedback: z.number().int().min(1).max(10).optional(),
 });
 
 export const taskAReviewSchema = z.object({
@@ -31,10 +41,14 @@ export const taskAReviewSchema = z.object({
 export type Sentiment = z.infer<typeof sentimentSchema>;
 export type FindingType = z.infer<typeof findingTypeSchema>;
 export type ReviewStatus = z.infer<typeof reviewStatusSchema>;
+export type BatchStatus = z.infer<typeof batchStatusSchema>;
+export type AnalysisStatus = z.infer<typeof analysisStatusSchema>;
+export type ImportBatchInput = z.infer<typeof importBatchSchema>;
 export type TaskAReviewInput = z.infer<typeof taskAReviewSchema>;
 
-export const TASK_A_PROMPT_VERSION = 'extraction_v1';
-export const TASK_A_PIPELINE_VERSION = 'task-a-node-1.0.0';
+export const TASK_A_SCHEMA_VERSION = '1.0';
+export const TASK_A_PROMPT_VERSION = 'extraction_v2';
+export const TASK_A_PIPELINE_VERSION = 'task-a-node-1.1.0';
 
 export const ASPECT_TAXONOMY = [
   { code: 'procedure_clarity', name: 'Kejelasan prosedur', keywords: ['prosedur', 'alur', 'langkah', 'procedure', 'process'] },
@@ -55,3 +69,18 @@ export const REASON_CATEGORIES = [
   'system_technical_issue', 'clear_guidance', 'fast_service',
   'helpful_professional_staff', 'other_reason',
 ] as const;
+
+export const aspectCodeSchema = z.enum(ASPECT_TAXONOMY.map((aspect) => aspect.code) as [string, ...string[]]);
+export const reasonCategorySchema = z.enum(REASON_CATEGORIES);
+
+export const taskAApprovedFindingSchema = z.object({
+  findingId: z.string().min(1),
+  reviewStatus: z.literal('approved'),
+  aspectCode: z.string().min(1).max(80),
+  issueTitle: z.string().min(1).max(255),
+  issueSummary: z.string().min(1),
+  uniqueFeedbackCount: z.number().int().nonnegative(),
+  sentimentDistribution: z.record(z.string(), z.number().int().nonnegative()),
+});
+
+export type TaskAApprovedFinding = z.infer<typeof taskAApprovedFindingSchema>;
