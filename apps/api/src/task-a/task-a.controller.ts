@@ -6,6 +6,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { StaffGuard } from '../auth/staff.guard.js';
 import { ImportBatchDto, ReviewFindingDto } from './task-a.dto.js';
 import { TaskAService } from './task-a.service.js';
+import { getCsvUploadError, TASK_A_CSV_MAX_BYTES } from './csv-upload.js';
 
 @Controller('api/v1/task-a')
 @UseGuards(JwtAuthGuard, StaffGuard)
@@ -15,15 +16,11 @@ export class TaskAController {
   @Post('batches')
   @UseInterceptors(FileInterceptor('file', {
     storage: memoryStorage(),
-    limits: { fileSize: 10 * 1024 * 1024 },
+    limits: { fileSize: TASK_A_CSV_MAX_BYTES },
     fileFilter: (_request, file, callback) => {
-      if (!/\.csv$/i.test(file.originalname)) {
-        callback(new BadRequestException('Only .csv files are accepted.'), false);
-        return;
-      }
-      const acceptedMimeTypes = new Set(['text/csv', 'application/csv', 'application/vnd.ms-excel', 'application/octet-stream']);
-      if (!acceptedMimeTypes.has(file.mimetype.toLowerCase())) {
-        callback(new BadRequestException('The uploaded file must have a CSV MIME type.'), false);
+      const error = getCsvUploadError(file.originalname, file.mimetype);
+      if (error) {
+        callback(new BadRequestException(error), false);
         return;
       }
       callback(null, true);
