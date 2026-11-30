@@ -13,7 +13,22 @@ export class TaskAController {
   constructor(private readonly taskA: TaskAService) {}
   @Get('health') health() { return { status: 'ok', module: 'task_a', runtime: 'node' }; }
   @Post('batches')
-  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor('file', {
+    storage: memoryStorage(),
+    limits: { fileSize: 10 * 1024 * 1024 },
+    fileFilter: (_request, file, callback) => {
+      if (!/\\.csv$/i.test(file.originalname)) {
+        callback(new BadRequestException('Only .csv files are accepted.'), false);
+        return;
+      }
+      const acceptedMimeTypes = new Set(['text/csv', 'application/csv', 'application/vnd.ms-excel', 'application/octet-stream']);
+      if (!acceptedMimeTypes.has(file.mimetype.toLowerCase())) {
+        callback(new BadRequestException('The uploaded file must have a CSV MIME type.'), false);
+        return;
+      }
+      callback(null, true);
+    },
+  }))
   async importBatch(@UploadedFile() file: Express.Multer.File | undefined, @Body() body: ImportBatchDto, @Req() req: Request & { user: { id: number } }) {
     if (!file) throw new BadRequestException('A CSV file is required.');
     return this.taskA.importCsv(file.buffer, file.originalname, body, req.user.id);
