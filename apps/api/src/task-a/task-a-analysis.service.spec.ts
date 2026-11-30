@@ -166,6 +166,24 @@ describe('Task A analysis extraction', () => {
     expect(result.qualityFlags).toContain('unknown_reason_category');
   });
 
+
+  it('rejects unexpected model fields and invalid taxonomy enums', async () => {
+    const extraField = createService({ mentions: [{
+      aspect_code: 'service_speed', sentiment: 'negative', reason_type: 'dissatisfaction_driver',
+      reason_category: 'long_waiting_time', evidence_quotes: ['antrean lama'], confidence: 0.99,
+    }] });
+    await expect(extraField.service.analyzeComment('antrean lama', { allowProposedAspects: false, maxAspects: 5 }))
+      .rejects.toThrow(/schema/);
+
+    const invalidEnum = createService({ mentions: [{
+      aspect_code: 'service_speed', sentiment: 'very_negative', reason_type: 'dissatisfaction_driver',
+      reason_category: 'long_waiting_time', evidence_quotes: ['antrean lama'],
+    }] });
+    await expect(invalidEnum.service.analyzeComment('antrean lama', { allowProposedAspects: false, maxAspects: 5 }))
+      .rejects.toThrow(/schema/);
+  });
+
+
   it('rejects an empty completion and malformed JSON explicitly', async () => {
     const empty = createService('');
     await expect(empty.service.analyzeComment('komentar', { allowProposedAspects: false, maxAspects: 5 }))
