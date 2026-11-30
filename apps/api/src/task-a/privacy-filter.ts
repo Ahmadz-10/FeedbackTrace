@@ -14,6 +14,9 @@ export function redactSensitiveText(source: string): string {
   // Email addresses, including common campus and personal email domains.
   text = text.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, maskSensitiveMatch);
 
+  // Explicitly labelled names are redacted; this is heuristic, not full name detection.
+  text = text.replace(/\\b(?:nama(?:\\s+lengkap)?|name)\\s*[:#-]\\s*[\\p{L}][\\p{L}'-]*(?:\\s+[\\p{L}][\\p{L}'-]*){0,3}/giu, maskSensitiveMatch);
+
   // Explicit Indonesian student identifiers and national identity numbers.
   text = text.replace(/\b(?:nim|npm|nis|nisn|nik|student\s*id|nomor\s*induk\s*(?:mahasiswa|siswa))\s*[:#-]?\s*[A-Z0-9-]{5,}\b/gi, maskSensitiveMatch);
   text = text.replace(/(?<!\d)\d{16}(?!\d)/g, maskSensitiveMatch);
