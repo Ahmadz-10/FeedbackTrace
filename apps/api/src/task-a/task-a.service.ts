@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { parseFeedbackCsv } from './csv-import.js';
+import { normalizeFeedbackText } from './preprocessing/normalize-feedback.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { Prisma } from '@feedbacktrace/database';
 import { PrismaService } from '../database/prisma.service.js';
@@ -22,7 +23,10 @@ export class TaskAService {
   async importCsv(buffer: Buffer, filename: string, body: ImportBatchDto, userId: number) {
     let records;
     try {
-      records = parseFeedbackCsv(buffer);
+      records = parseFeedbackCsv(buffer).map((record) => ({
+        ...record,
+        normalizedText: normalizeFeedbackText(record.commentText),
+      }));
     } catch (error) {
       throw new BadRequestException(error instanceof Error ? error.message : 'The uploaded CSV is invalid.');
     }
