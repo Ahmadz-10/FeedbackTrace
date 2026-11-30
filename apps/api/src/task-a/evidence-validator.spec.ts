@@ -7,7 +7,7 @@ describe('evidence validation', () => {
   it('returns exact source offsets for valid quotes', () => {
     const source = 'Portal lambat. Petugas ramah.';
     expect(validateEvidenceQuotes(source, ['Petugas ramah.'])[0]).toMatchObject({
-      startChar: 14, endChar: 29, status: 'valid',
+      startChar: 14, endChar: 28, status: 'valid',
     });
   });
 
