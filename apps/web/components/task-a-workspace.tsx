@@ -15,9 +15,11 @@ export function Panel({ title, children }: { title: string; children: ReactNode 
   return <section className="panel"><header><h2>{title}</h2></header><div className="panel-content">{children}</div></section>;
 }
 
-export function BatchTable({ batches, onSelect }: {
-  batches: Array<{ id: number; batchCode: string; title: string | null; status: string; _count: { records: number; findings: number } }>;
-  onSelect: (batch: { id: number; batchCode: string; title: string | null; status: string; _count: { records: number; findings: number } }) => void;
+type BatchTableRow = { id: number; batchCode: string; title: string | null; status: string; _count: { records: number; findings: number } };
+
+export function BatchTable<T extends BatchTableRow>({ batches, onSelect }: {
+  batches: T[];
+  onSelect: (batch: T) => void;
 }) {
   if (!batches.length) return <p className="muted">No batches have been imported yet.</p>;
   return <div className="table-wrap"><table><thead><tr><th>Batch</th><th>Records</th><th>Findings</th><th>Status</th><th></th></tr></thead><tbody>
@@ -25,9 +27,11 @@ export function BatchTable({ batches, onSelect }: {
   </tbody></table></div>;
 }
 
-export function FindingTable({ findings, onSelect }: {
-  findings: Array<{ id: number; findingCode: string; issueTitle: string; aspectCode: string; reviewStatus: string; uniqueFeedbackCount: number }>;
-  onSelect: (finding: { id: number; findingCode: string; issueTitle: string; aspectCode: string; reviewStatus: string; uniqueFeedbackCount: number }) => void;
+type FindingTableRow = { id: number; findingCode: string; issueTitle: string; aspectCode: string; reviewStatus: string; uniqueFeedbackCount: number };
+
+export function FindingTable<T extends FindingTableRow>({ findings, onSelect }: {
+  findings: T[];
+  onSelect: (finding: T) => void;
 }) {
   if (!findings.length) return <p className="muted">No findings available yet.</p>;
   return <div className="table-wrap"><table><thead><tr><th>Finding</th><th>Aspect</th><th>Support</th><th>Review</th><th></th></tr></thead><tbody>
