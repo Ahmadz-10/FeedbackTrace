@@ -104,14 +104,14 @@ export default function HomePage() {
     loadWorkspace().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Unable to load workspace.'));
   }, [token, user]);
 
-  const hasActiveBatches = batches.some((batch) => ['pending', 'processing'].includes(batch.status));
+  const hasActiveBatches = batches.some((batch) => ['queueing', 'pending', 'processing'].includes(batch.status));
 
   useEffect(() => {
     if (!token || !user || !hasActiveBatches) return;
     const refresh = async () => {
       try {
         await loadWorkspace();
-        if (selectedBatch && ['pending', 'processing'].includes(selectedBatch.status)) {
+        if (selectedBatch && ['queueing', 'pending', 'processing'].includes(selectedBatch.status)) {
           const detail = await api<BatchDetails>('/api/v1/task-a/batches/' + selectedBatch.id + '/results');
           setSelectedBatch(detail);
         }
