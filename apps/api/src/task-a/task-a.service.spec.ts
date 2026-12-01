@@ -15,6 +15,8 @@ function setup() {
   };
   const tx = {
     consolidatedFinding: {
+      findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(13),
       findUnique: vi.fn().mockResolvedValue({
         id: 11,
         findingCode: 'FND-TEST',
@@ -34,6 +36,8 @@ function setup() {
     feedbackBatch: {
       create: vi.fn().mockResolvedValue({ ...batch, _count: { records: 2 } }),
       findUnique: vi.fn().mockResolvedValue(batch),
+      findMany: vi.fn().mockResolvedValue([batch]),
+      count: vi.fn().mockResolvedValue(41),
       update: vi.fn().mockResolvedValue(batch),
     },
     findingReview: { count: vi.fn().mockResolvedValue(0) },
@@ -75,6 +79,7 @@ function setupRunBatch(records: Array<{ id: number; feedbackId: string; commentT
       findUnique: vi.fn().mockResolvedValue({
         id: 7, options: { allowProposedAspects: false, maxAspectsPerFeedback: 5 }, records,
       }),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       update: vi.fn().mockResolvedValue({}),
     },
     findingReview: { count: vi.fn().mockResolvedValue(0) },
@@ -129,6 +134,49 @@ describe('Task A service orchestration', () => {
     expect(result).toMatchObject({ batchId: 7, status: 'failed', queueError: expect.stringContaining('Retry') });
   });
 
+  it('returns paginated batches with server-side status and search filters', async () => {
+    const { service, prisma } = setup();
+    const result = await service.listBatches({ page: 2, pageSize: 10, search: 'november', status: 'failed' });
+    expect(prisma.feedbackBatch.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      skip: 10,
+      take: 10,
+      where: expect.objectContaining({
+        status: 'failed',
+        OR: expect.arrayContaining([
+          expect.objectContaining({ batchCode: expect.objectContaining({ contains: 'november' }) }),
+        ]),
+      }),
+    }));
+    expect(result).toMatchObject({ page: 2, pageSize: 10, total: 41, totalPages: 5 });
+  });
+
+  it('returns paginated findings with review and aspect filters', async () => {
+    const { service, prisma } = setup();
+    const result = await service.listFindings({ page: 3, pageSize: 5, reviewStatus: 'approved', aspectCode: 'service_speed', search: 'queue' });
+    expect(prisma.consolidatedFinding.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      skip: 10,
+      take: 5,
+      where: expect.objectContaining({
+        reviewStatus: 'approved',
+        aspectCode: 'service_speed',
+        OR: expect.any(Array),
+      }),
+    }));
+    expect(result).toMatchObject({ page: 3, pageSize: 5, total: 13, totalPages: 3 });
+  });
+
+  it('returns aggregate workspace counts independent of the current list page', async () => {
+    const { service, prisma } = setup();
+    prisma.feedbackBatch.count = vi.fn().mockResolvedValue(4);
+    prisma.feedbackRecord.count = vi.fn().mockResolvedValue(80);
+    prisma.consolidatedFinding.count = vi.fn()
+      .mockResolvedValueOnce(13)
+      .mockResolvedValueOnce(6);
+    await expect(service.getOverview()).resolves.toEqual({
+      batches: 4, feedbackRecords: 80, findings: 13, pendingReview: 6,
+    });
+  });
+
   it('does not enqueue a second job while a batch already has an active job', async () => {
     const { service, queue } = setup();
     queue.getJob.mockResolvedValue({
@@ -176,6 +224,46 @@ describe('Task A service orchestration', () => {
     expect(tx.consolidatedFinding.update).not.toHaveBeenCalled();
     expect(tx.findingReview.create).not.toHaveBeenCalled();
   });
+  it('does not start a second worker when another worker already claimed the batch', async () => {
+    const { service, prisma, analysis } = setupRunBatch(
+      [{ id: 1, feedbackId: 'F-1', commentText: 'Antrian lama' }],
+      async () => ({ mentions: [], qualityFlags: [], modelId: 'test-model' }),
+    );
+    prisma.feedbackBatch.updateMany.mockResolvedValueOnce({ count: 0 });
+    const result = await service.runBatch(7);
+    expect(result).toMatchObject({ status: 'processing', alreadyRunning: true });
+    expect(analysis.analyzeComment).not.toHaveBeenCalled();
+  });
+
+  it('persists progress snapshots while records are processed', async () => {
+    const { service, prisma } = setupRunBatch([
+      { id: 1, feedbackId: 'F-1', commentText: 'Antrian lama' },
+      { id: 2, feedbackId: 'F-2', commentText: '' },
+    ], async () => ({ mentions: [], qualityFlags: [], modelId: 'test-model' }));
+    await service.runBatch(7);
+    expect(prisma.feedbackBatch.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: { stats: expect.objectContaining({
+        totalFeedbacks: 2, processedFeedbacks: 1, progressPercent: 50,
+      }) },
+    }));
+    expect(prisma.feedbackBatch.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: { stats: expect.objectContaining({
+        totalFeedbacks: 2, processedFeedbacks: 2, progressPercent: 100,
+      }) },
+    }));
+  });
+
+  it('marks a batch failed and rethrows when the persistence transaction rolls back', async () => {
+    const { service, prisma, tx } = setupRunBatch([
+      { id: 1, feedbackId: 'F-1', commentText: 'Antrian lama' },
+    ], async () => ({ mentions: [], qualityFlags: [], modelId: 'test-model' }));
+    tx.feedbackAnalysis.create.mockRejectedValueOnce(new Error('database write failed'));
+    await expect(service.runBatch(7)).rejects.toThrow('database write failed');
+    expect(prisma.feedbackBatch.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'failed', finishedAt: expect.any(Date) }),
+    }));
+  });
+
   it('retries one failed record analysis without retrying the whole batch', async () => {
     let calls = 0;
     const mention = {
