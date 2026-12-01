@@ -357,10 +357,26 @@ export class TaskAService {
       throw new ConflictException('A batch with reviewed findings cannot be re-analysed.');
     }
 
-    await this.prisma.feedbackBatch.update({
-      where: { id: batchId },
-      data: { status: 'processing', startedAt: new Date(), errorMessage: null },
+    const claimed = await this.prisma.feedbackBatch.updateMany({
+      where: { id: batchId, status: { not: 'processing' } },
+      data: {
+        status: 'processing',
+        startedAt: new Date(),
+        finishedAt: null,
+        errorMessage: null,
+        stats: {
+          totalFeedbacks: batch.records.length,
+          processedFeedbacks: 0,
+          analyzedFeedbacks: 0,
+          skippedFeedbacks: 0,
+          failedFeedbacks: 0,
+          progressPercent: 0,
+        } as Prisma.InputJsonValue,
+      },
     });
+    if (!claimed.count) {
+      return { batchId, status: 'processing', alreadyRunning: true, totalFeedbacks: batch.records.length };
+    }
 
     const options = (batch.options ?? {}) as { allowProposedAspects?: boolean; maxAspectsPerFeedback?: number };
     const results: Array<{
@@ -368,9 +384,29 @@ export class TaskAService {
       mentions: AnalyzedMention[]; qualityFlags: string[]; error?: string; modelId?: string;
     }> = [];
 
+    const persistProgress = async () => {
+      const analyzedFeedbacks = results.filter((item) => item.status === 'analyzed').length;
+      const skippedFeedbacks = results.filter((item) => item.status === 'skipped').length;
+      const failedFeedbacks = results.filter((item) => item.status === 'failed').length;
+      await this.prisma.feedbackBatch.update({
+        where: { id: batchId },
+        data: {
+          stats: {
+            totalFeedbacks: batch.records.length,
+            processedFeedbacks: results.length,
+            analyzedFeedbacks,
+            skippedFeedbacks,
+            failedFeedbacks,
+            progressPercent: Math.round((results.length / batch.records.length) * 100),
+          } as Prisma.InputJsonValue,
+        },
+      });
+    };
+
     for (const record of batch.records) {
       if (!record.commentText.trim()) {
         results.push({ recordId: record.id, feedbackId: record.feedbackId, commentText: record.commentText, status: 'skipped', mentions: [], qualityFlags: ['empty_comment'] });
+        await persistProgress();
         continue;
       }
       try {
@@ -402,12 +438,14 @@ export class TaskAService {
           recordId: record.id, feedbackId: record.feedbackId, commentText: record.commentText,
           status: 'analyzed', mentions: analyzed.mentions, qualityFlags: analyzed.qualityFlags, modelId: analyzed.modelId,
         });
+        await persistProgress();
       } catch (error) {
         results.push({
           recordId: record.id, feedbackId: record.feedbackId, commentText: record.commentText,
           status: 'failed', mentions: [], qualityFlags: ['analysis_failed'],
           error: error instanceof Error ? error.message : 'Unknown analysis error',
         });
+        await persistProgress();
       }
     }
 
@@ -525,6 +563,8 @@ export class TaskAService {
             },
             stats: {
               totalFeedbacks: results.length,
+              processedFeedbacks: results.length,
+              progressPercent: 100,
               analyzedFeedbacks: analyzedCount,
               skippedFeedbacks: skippedCount,
               failedFeedbacks: failedCount,
