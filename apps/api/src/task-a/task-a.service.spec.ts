@@ -82,7 +82,7 @@ function setupRunBatch(records: Array<{ id: number; feedbackId: string; commentT
   const prisma = {
     feedbackBatch: {
       findUnique: vi.fn().mockResolvedValue({
-        id: 7, options: { allowProposedAspects: false, maxAspectsPerFeedback: 5 }, records,
+        id: 7, status: 'pending', options: { allowProposedAspects: false, maxAspectsPerFeedback: 5 }, records,
       }),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       update: vi.fn().mockResolvedValue({}),
@@ -329,6 +329,16 @@ describe('Task A service orchestration', () => {
       async () => ({ mentions: [], qualityFlags: [], modelId: 'test-model' }),
     );
     prisma.feedbackBatch.updateMany.mockResolvedValueOnce({ count: 0 });
+    prisma.feedbackBatch.findUnique
+      .mockResolvedValueOnce({
+        id: 7, status: 'pending',
+        options: { allowProposedAspects: false, maxAspectsPerFeedback: 5 },
+        records: [{ id: 1, feedbackId: 'F-1', commentText: 'Antrian lama' }],
+      })
+      .mockResolvedValueOnce({
+        id: 7, status: 'processing',
+        records: [{ id: 1, feedbackId: 'F-1', commentText: 'Antrian lama' }],
+      });
     const result = await service.runBatch(7);
     expect(result).toMatchObject({ status: 'processing', alreadyRunning: true });
     expect(analysis.analyzeComment).not.toHaveBeenCalled();
