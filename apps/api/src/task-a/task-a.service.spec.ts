@@ -218,6 +218,19 @@ describe('Task A service orchestration', () => {
     expect(queue.add).not.toHaveBeenCalled();
   });
 
+  it('recovers a stale queueing claim left by a crashed API request', async () => {
+    const { service, prisma, queue, batch } = setup();
+    prisma.feedbackBatch.findUnique
+      .mockResolvedValueOnce({ ...batch, status: 'queueing', updatedAt: new Date(Date.now() - 120_000) })
+      .mockResolvedValueOnce({ ...batch, status: 'pending', aiJobId: 'job-7' });
+    const result = await service.enqueueBatch(7);
+    expect(queue.add).toHaveBeenCalledOnce();
+    expect(prisma.feedbackBatch.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 7, updatedAt: expect.any(Date), status: 'queueing' },
+    }));
+    expect(result).toMatchObject({ batchId: 7, jobId: 'job-7', status: 'pending' });
+  });
+
   it('does not create duplicate retry jobs when another request owns queueing', async () => {
     const { service, prisma, queue, batch } = setup();
     const original = { ...batch, status: 'failed' };
@@ -276,6 +289,33 @@ describe('Task A service orchestration', () => {
     expect(tx.consolidatedFinding.update).not.toHaveBeenCalled();
     expect(tx.findingReview.create).not.toHaveBeenCalled();
   });
+  it('returns idempotently when BullMQ redelivers a batch already completed', async () => {
+    const { service, prisma, analysis } = setupRunBatch(
+      [{ id: 1, feedbackId: 'F-1', commentText: 'Antrian lama' }],
+      async () => ({ mentions: [], qualityFlags: [], modelId: 'test-model' }),
+    );
+    prisma.feedbackBatch.findUnique.mockResolvedValueOnce({
+      id: 7, status: 'completed', records: [{ id: 1, feedbackId: 'F-1', commentText: 'Antrian lama' }],
+    });
+    const result = await service.runBatch(7);
+    expect(result).toMatchObject({ batchId: 7, status: 'completed', alreadyCompleted: true });
+    expect(prisma.feedbackBatch.updateMany).not.toHaveBeenCalled();
+    expect(analysis.analyzeComment).not.toHaveBeenCalled();
+  });
+
+  it('marks the batch failed when an unexpected pre-transaction progress write fails', async () => {
+    const { service, prisma } = setupRunBatch(
+      [{ id: 1, feedbackId: 'F-1', commentText: 'Antrian lama' }],
+      async () => ({ mentions: [], qualityFlags: [], modelId: 'test-model' }),
+    );
+    prisma.feedbackBatch.update.mockRejectedValue(new Error('progress database error'));
+    await expect(service.runBatch(7)).rejects.toThrow('progress database error');
+    expect(prisma.feedbackBatch.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: { id: 7, status: 'processing' },
+      data: expect.objectContaining({ status: 'failed', finishedAt: expect.any(Date) }),
+    }));
+  });
+
   it('does not start a second worker when another worker already claimed the batch', async () => {
     const { service, prisma, analysis } = setupRunBatch(
       [{ id: 1, feedbackId: 'F-1', commentText: 'Antrian lama' }],
