@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { parseFeedbackCsv } from './csv-import.js';
@@ -13,6 +13,8 @@ import { buildFindingSummary, buildFindingTitle, consolidateMentions } from './c
 import { validateFeedbackReferences } from './reference-validator.js';
 import { TASK_A_PROMPT_FINGERPRINT } from './prompts/extraction-v2.js';
 import { withAnalysisRetry } from './retry-handler.js';
+import { taskAApprovedFindingSchema } from '@feedbacktrace/contracts';
+import type { TaskABatchQueryDto, TaskAFindingQueryDto } from './task-a.query.dto.js';
 
 @Injectable()
 export class TaskAService {
@@ -87,6 +89,7 @@ export class TaskAService {
     if (await this.prisma.findingReview.count({ where: { finding: { batchId } } })) {
       throw new ConflictException('A batch with reviewed findings cannot be re-analysed.');
     }
+
     if (batch.status === 'pending' || batch.status === 'processing') {
       const existingJob = batch.aiJobId ? await this.queue.getJob(batch.aiJobId) : null;
       if (existingJob) {
@@ -96,11 +99,41 @@ export class TaskAService {
         }
       }
     }
-    const job = await this.queue.add('analyze-batch', { batchId }, {
-      jobId: 'task-a-batch-' + batchId + '-' + Date.now(),
-      attempts: 3,
-      backoff: { type: 'exponential', delay: 15000 },
+
+    // Optimistic compare-and-set prevents two staff requests from queueing two jobs.
+    const claimed = await this.prisma.feedbackBatch.updateMany({
+      where: { id: batchId, updatedAt: batch.updatedAt, status: batch.status },
+      data: { status: 'pending', errorMessage: null },
     });
+    if (!claimed.count) {
+      const latest = await this.prisma.feedbackBatch.findUnique({ where: { id: batchId } });
+      if (latest && (latest.status === 'pending' || latest.status === 'processing')) {
+        return { batchId, jobId: latest.aiJobId, status: latest.status, alreadyQueued: true };
+      }
+      throw new ConflictException('The batch changed while a retry was being queued. Refresh and try again.');
+    }
+
+    let job: Awaited<ReturnType<Queue['add']>>;
+    try {
+      job = await this.queue.add('analyze-batch', { batchId }, {
+        jobId: 'task-a-batch-' + batchId + '-' + randomUUID(),
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 15000 },
+        removeOnComplete: 500,
+        removeOnFail: 1000,
+      });
+    } catch (error) {
+      await this.prisma.feedbackBatch.update({
+        where: { id: batchId },
+        data: {
+          status: 'failed',
+          errorMessage: 'Analysis could not be queued. Check Redis and retry from the batch page.',
+          finishedAt: new Date(),
+        },
+      });
+      throw new ServiceUnavailableException('Analysis could not be queued. Check Redis and retry.');
+    }
+
     await this.prisma.feedbackBatch.update({
       where: { id: batchId },
       data: { aiJobId: String(job.id), status: 'pending', errorMessage: null },
@@ -108,12 +141,32 @@ export class TaskAService {
     return { batchId, jobId: String(job.id), status: 'pending' };
   }
 
-  listBatches() {
-    return this.prisma.feedbackBatch.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-      include: { _count: { select: { records: true, findings: true } } },
-    });
+  async listBatches(query: TaskABatchQueryDto = new (class {
+    page = 1; pageSize = 20; search?: string; status?: string;
+  })()) {
+    const page = Math.max(1, query.page || 1);
+    const pageSize = Math.min(100, Math.max(1, query.pageSize || 20));
+    const where: Prisma.FeedbackBatchWhereInput = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.search ? {
+        OR: [
+          { batchCode: { contains: query.search, mode: 'insensitive' } },
+          { title: { contains: query.search, mode: 'insensitive' } },
+          { source: { contains: query.search, mode: 'insensitive' } },
+        ],
+      } : {}),
+    };
+    const [items, total] = await Promise.all([
+      this.prisma.feedbackBatch.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include: { _count: { select: { records: true, findings: true } } },
+      }),
+      this.prisma.feedbackBatch.count({ where }),
+    ]);
+    return { items, page, pageSize, total, totalPages: Math.ceil(total / pageSize) };
   }
 
   async getBatch(id: number) {
@@ -164,12 +217,71 @@ export class TaskAService {
     };
   }
 
-  listFindings() {
-    return this.prisma.consolidatedFinding.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 200,
-      include: { batch: { select: { id: true, batchCode: true, title: true } } },
+  async listFindings(query: TaskAFindingQueryDto = new (class {
+    page = 1; pageSize = 20; search?: string; reviewStatus?: string; aspectCode?: string;
+  })()) {
+    const page = Math.max(1, query.page || 1);
+    const pageSize = Math.min(100, Math.max(1, query.pageSize || 20));
+    const where: Prisma.ConsolidatedFindingWhereInput = {
+      ...(query.reviewStatus ? { reviewStatus: query.reviewStatus } : {}),
+      ...(query.aspectCode ? { aspectCode: query.aspectCode } : {}),
+      ...(query.search ? {
+        OR: [
+          { findingCode: { contains: query.search, mode: 'insensitive' } },
+          { issueTitle: { contains: query.search, mode: 'insensitive' } },
+          { issueSummary: { contains: query.search, mode: 'insensitive' } },
+          { aspectCode: { contains: query.search, mode: 'insensitive' } },
+        ],
+      } : {}),
+    };
+    const [items, total] = await Promise.all([
+      this.prisma.consolidatedFinding.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include: { batch: { select: { id: true, batchCode: true, title: true } } },
+      }),
+      this.prisma.consolidatedFinding.count({ where }),
+    ]);
+    return { items, page, pageSize, total, totalPages: Math.ceil(total / pageSize) };
+  }
+
+  async getOverview() {
+    const [batches, feedbackRecords, findings, pendingReview] = await Promise.all([
+      this.prisma.feedbackBatch.count(),
+      this.prisma.feedbackRecord.count(),
+      this.prisma.consolidatedFinding.count(),
+      this.prisma.consolidatedFinding.count({ where: { reviewStatus: 'pending_review' } }),
+    ]);
+    return { batches, feedbackRecords, findings, pendingReview };
+  }
+
+  async listApprovedFindingsForTaskB() {
+    const rows = await this.prisma.consolidatedFinding.findMany({
+      where: { reviewStatus: 'approved' },
+      orderBy: { reviewedAt: 'desc' },
+      take: 500,
+      select: {
+        findingCode: true,
+        reviewStatus: true,
+        aspectCode: true,
+        issueTitle: true,
+        issueSummary: true,
+        uniqueFeedbackCount: true,
+        sentimentDistribution: true,
+      },
     });
+    const findings = rows.map((row) => taskAApprovedFindingSchema.parse({
+      findingId: row.findingCode,
+      reviewStatus: row.reviewStatus,
+      aspectCode: row.aspectCode,
+      issueTitle: row.issueTitle,
+      issueSummary: row.issueSummary,
+      uniqueFeedbackCount: row.uniqueFeedbackCount,
+      sentimentDistribution: row.sentimentDistribution,
+    }));
+    return { contract: 'taskAApprovedFindingSchema@1.0', count: findings.length, findings };
   }
 
   async getFinding(code: string) {
