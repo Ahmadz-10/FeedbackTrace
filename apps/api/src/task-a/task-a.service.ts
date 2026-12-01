@@ -262,13 +262,14 @@ export class TaskAService {
   }
 
   async getOverview() {
-    const [batches, feedbackRecords, findings, pendingReview] = await Promise.all([
+    const [batches, feedbackRecords, findings, pendingReview, activeBatches] = await Promise.all([
       this.prisma.feedbackBatch.count(),
       this.prisma.feedbackRecord.count(),
       this.prisma.consolidatedFinding.count(),
       this.prisma.consolidatedFinding.count({ where: { reviewStatus: 'pending_review' } }),
+      this.prisma.feedbackBatch.count({ where: { status: { in: ['queueing', 'pending', 'processing'] } } }),
     ]);
-    return { batches, feedbackRecords, findings, pendingReview };
+    return { batches, feedbackRecords, findings, pendingReview, activeBatches };
   }
 
   async listApprovedFindingsForTaskB() {
