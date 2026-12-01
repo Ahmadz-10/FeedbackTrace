@@ -37,9 +37,11 @@ export class TaskAService {
 
     const allowProposedAspects = body.allowProposedAspects === true || String(body.allowProposedAspects) === 'true';
     const maxAspectsPerFeedback = Math.min(10, Math.max(1, body.maxAspectsPerFeedback ?? 5));
+    const initialJobId = 'task-a-batch-' + randomUUID();
     const batch = await this.prisma.feedbackBatch.create({
       data: {
         batchCode: 'BATCH-' + randomUUID().slice(0, 12).toUpperCase(),
+        aiJobId: initialJobId,
         title: body.title || filename.replace(/\.csv$/i, ''),
         source: body.source || 'csv_import',
         createdBy: userId,
@@ -52,7 +54,7 @@ export class TaskAService {
     });
 
     const job = await this.queue.add('analyze-batch', { batchId: batch.id }, {
-      jobId: 'task-a-batch-' + batch.id,
+      jobId: initialJobId,
       attempts: 3,
       backoff: { type: 'exponential', delay: 15000 },
       removeOnComplete: 500,
@@ -77,11 +79,6 @@ export class TaskAService {
       };
     }
 
-    await this.prisma.feedbackBatch.update({
-      where: { id: batch.id },
-      data: { aiJobId: String(job.id) },
-    });
-
     await this.prisma.feedbackBatch.updateMany({
       where: { id: batch.id, status: 'queueing' },
       data: { status: 'pending' },
@@ -98,11 +95,18 @@ export class TaskAService {
     }
 
     if (batch.status === 'queueing') {
+      const existingQueueingJob = batch.aiJobId ? await this.queue.getJob(batch.aiJobId) : null;
+      if (existingQueueingJob) {
+        const state = await existingQueueingJob.getState();
+        if (['waiting', 'active', 'delayed', 'waiting-children', 'prioritized'].includes(state)) {
+          return { batchId, jobId: String(existingQueueingJob.id), status: 'queueing', alreadyQueued: true };
+        }
+      }
       const queueClaimAgeMs = Date.now() - new Date(batch.updatedAt).getTime();
       if (queueClaimAgeMs < 60_000) {
         return { batchId, jobId: batch.aiJobId, status: 'queueing', alreadyQueued: true };
       }
-      // Recover a queue request abandoned by a crashed API process after one minute.
+      // A stale claim is safe to replace: the intended job ID is stored before Queue.add.
     }
     if (batch.status === 'pending' || batch.status === 'processing') {
       const existingJob = batch.aiJobId ? await this.queue.getJob(batch.aiJobId) : null;
@@ -128,10 +132,23 @@ export class TaskAService {
       throw new ConflictException('The batch changed while a retry was being queued. Refresh and try again.');
     }
 
+    const retryJobId = 'task-a-batch-' + batchId + '-' + randomUUID();
+    const jobIdSaved = await this.prisma.feedbackBatch.updateMany({
+      where: { id: batchId, status: 'queueing' },
+      data: { aiJobId: retryJobId },
+    });
+    if (!jobIdSaved.count) {
+      const latest = await this.prisma.feedbackBatch.findUnique({ where: { id: batchId } });
+      if (latest && ['queueing', 'pending', 'processing'].includes(latest.status)) {
+        return { batchId, jobId: latest.aiJobId, status: latest.status, alreadyQueued: true };
+      }
+      throw new ConflictException('The batch changed before the retry job ID could be saved.');
+    }
+
     let job: Awaited<ReturnType<Queue['add']>>;
     try {
       job = await this.queue.add('analyze-batch', { batchId }, {
-        jobId: 'task-a-batch-' + batchId + '-' + randomUUID(),
+        jobId: retryJobId,
         attempts: 3,
         backoff: { type: 'exponential', delay: 15000 },
         removeOnComplete: 500,
@@ -151,7 +168,7 @@ export class TaskAService {
 
     await this.prisma.feedbackBatch.updateMany({
       where: { id: batchId, status: 'queueing' },
-      data: { aiJobId: String(job.id), status: 'pending', errorMessage: null },
+      data: { status: 'pending', errorMessage: null },
     });
     const latest = await this.prisma.feedbackBatch.findUnique({ where: { id: batchId } });
     return { batchId, jobId: String(job.id), status: latest?.status ?? 'pending' };
