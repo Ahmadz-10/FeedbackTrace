@@ -30,7 +30,7 @@ Prediction rows must contain exactly the same unique feedback IDs as the gold te
 
 ## Synthetic smoke-test fixtures
 
-Files under `apps/api/src/task-a/evaluation/fixtures/` are synthetic examples:
+Files under `src/task-a/evaluation/fixtures/` are synthetic examples:
 
 - `train.synthetic.jsonl`
 - `test.synthetic.jsonl`
@@ -43,7 +43,7 @@ They verify the evaluator's data contract and metric calculations only. They are
 From the repository root after dependencies have been installed:
 
 ```powershell
-npm run evaluate:task-a -- --train apps/api/src/task-a/evaluation/fixtures/train.synthetic.jsonl --test apps/api/src/task-a/evaluation/fixtures/test.synthetic.jsonl --predictions apps/api/src/task-a/evaluation/fixtures/predictions.synthetic.jsonl --out task-a-evaluation-smoke.json
+npm run evaluate:task-a -- --train src/task-a/evaluation/fixtures/train.synthetic.jsonl --test src/task-a/evaluation/fixtures/test.synthetic.jsonl --predictions src/task-a/evaluation/fixtures/predictions.synthetic.jsonl --out task-a-evaluation-smoke.json
 ```
 
 For baseline-only evaluation, omit `--predictions`. For your real evaluation, replace the synthetic paths with an anonymized, manually labeled train/test split and a separate pipeline prediction JSONL file.
