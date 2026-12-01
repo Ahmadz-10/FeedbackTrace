@@ -14,6 +14,19 @@ describe('Task B IPA', () => {
   it('rejects scores outside 1–5', () => {
     expect(()=>service.calculateIpa({responses:[{aspectCode:'speed',importance:6,performance:3}]})).toThrow();
   });
+  it('accepts the Task A approved-finding contract', () => {
+    const result = service.validateApprovedFindings([{
+      findingId: 'FND-APPROVED',
+      reviewStatus: 'approved',
+      aspectCode: 'service_speed',
+      issueTitle: 'Long queues',
+      issueSummary: 'Students report long waiting times.',
+      uniqueFeedbackCount: 2,
+      sentimentDistribution: { positive: 0, negative: 2, neutral: 0, mixed: 0 },
+    }]);
+    expect(result).toMatchObject({ accepted: true, count: 1 });
+  });
+
   it('does not accept pending Task A findings', () => {
     expect(()=>service.validateApprovedFindings([{findingId:'F1',reviewStatus:'pending_review'}])).toThrow();
   });
