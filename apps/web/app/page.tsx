@@ -2,6 +2,7 @@
 
 import { type FormEvent, useEffect, useState } from 'react';
 import { api, getToken, setToken } from '@/lib/api';
+import { BatchTable, FindingTable, Pagination, Panel, Stat } from '@/components/task-a-workspace';
 
 type User = { id: number; name: string; email: string; role: string };
 type PageResponse<T> = { items: T[]; page: number; pageSize: number; total: number; totalPages: number };
@@ -397,24 +398,3 @@ function Pagination({ page, totalPages, total, onChange }: { page: number; total
   </div>;
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
-  return <article className="stat-card"><span>{label}</span><strong>{value.toLocaleString()}</strong></article>;
-}
-
-function Panel({ title, children }: { title: string; children: React.ReactNode }) {
-  return <section className="panel"><header><h2>{title}</h2></header><div className="panel-content">{children}</div></section>;
-}
-
-function BatchTable({ batches, onSelect }: { batches: Batch[]; onSelect: (batch: Batch) => void }) {
-  if (!batches.length) return <p className="muted">No batches have been imported yet.</p>;
-  return <div className="table-wrap"><table><thead><tr><th>Batch</th><th>Records</th><th>Findings</th><th>Status</th><th></th></tr></thead><tbody>
-    {batches.map((batch) => <tr key={batch.id}><td><b>{batch.title || batch.batchCode}</b><small>{batch.batchCode}</small></td><td>{batch._count.records}</td><td>{batch._count.findings}</td><td><span className={'status ' + batch.status}>{batch.status.replaceAll('_', ' ')}</span></td><td><button className="link-button" onClick={() => onSelect(batch)}>Open batch</button></td></tr>)}
-  </tbody></table></div>;
-}
-
-function FindingTable({ findings, onSelect }: { findings: Finding[]; onSelect: (finding: Finding) => void }) {
-  if (!findings.length) return <p className="muted">No findings available yet.</p>;
-  return <div className="table-wrap"><table><thead><tr><th>Finding</th><th>Aspect</th><th>Support</th><th>Review</th><th></th></tr></thead><tbody>
-    {findings.map((finding) => <tr key={finding.id}><td><b>{finding.issueTitle}</b><small>{finding.findingCode}</small></td><td>{finding.aspectCode}</td><td>{finding.uniqueFeedbackCount} feedback</td><td><span className={'status ' + finding.reviewStatus}>{finding.reviewStatus.replaceAll('_', ' ')}</span></td><td><button className="link-button" onClick={() => onSelect(finding)}>View / review</button></td></tr>)}
-  </tbody></table></div>;
-}
