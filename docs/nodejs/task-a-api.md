@@ -45,11 +45,11 @@ The database batch status is authoritative. Queue operations use the following l
 
 1. Import persists the batch and original feedback records with status `queueing`.
 2. A successful queue add stores the BullMQ job ID and changes status to `pending`, unless the worker has already advanced it.
-3. The worker atomically claims the batch as `processing`. A second worker that cannot claim the status exits without analyzing the same batch concurrently.
+3. The worker atomically claims only queueable states as `processing`. A second worker that cannot claim the status exits without analyzing the same batch concurrently. A duplicate delivery for an already completed batch returns an idempotent completed result. Unexpected errors at any point after claim (including progress writes or consolidation validation) mark the batch failed before the error is rethrown.
 4. After each record, the worker persists total records, processed records, analyzed/skipped/failed counts, and progress percentage to `FeedbackBatch.stats`.
 5. Completion sets `completed`, `partially_completed`, or `failed`, with `finishedAt`, error details, model/prompt metadata, and final counts saved in PostgreSQL.
 
-An API retry first moves the batch into `queueing` using a conditional update. This prevents two staff requests from creating two retry jobs. Queue errors set the batch to `failed` and return an explicit service-unavailable response. A late API update only changes the job ID; it does not overwrite a worker's newer `processing` or terminal status.
+An API retry first moves the batch into `queueing` using a conditional update. This prevents two staff requests from creating two retry jobs. A fresh `queueing` claim is treated as in-flight; a claim older than one minute can be recovered if an API process stopped between the database claim and the Redis queue write. Queue errors set the batch to `failed` and return an explicit service-unavailable response. A late API update only changes the job ID; it does not overwrite a worker's newer `processing` or terminal status.
 
 BullMQ is still responsible for whole-job retries. Task A also has a bounded record-level model/evidence retry inside the worker. These are separate retry layers.
 
