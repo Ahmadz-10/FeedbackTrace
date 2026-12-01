@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { TaskAService } from './task-a.service.js';
 
 function setup() {
@@ -10,6 +10,7 @@ function setup() {
     source: 'csv_import',
     status: 'pending',
     aiJobId: 'job-7',
+    updatedAt: new Date('2026-11-30T00:00:00.000Z'),
     options: {},
     records: [],
   };
@@ -42,6 +43,7 @@ function setup() {
       update: vi.fn().mockResolvedValue(batch),
     },
     findingReview: { count: vi.fn().mockResolvedValue(0) },
+    feedbackRecord: { count: vi.fn().mockResolvedValue(0) },
     consolidatedFinding: {
       findMany: vi.fn().mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(13),
@@ -118,7 +120,10 @@ describe('Task A service orchestration', () => {
     expect(queue.add).toHaveBeenCalledWith('analyze-batch', { batchId: 7 }, expect.objectContaining({ jobId: 'task-a-batch-7' }));
     expect(prisma.feedbackBatch.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 7 },
-      data: { aiJobId: 'job-7', status: 'pending' },
+      data: { aiJobId: 'job-7' },
+    }));
+    expect(prisma.feedbackBatch.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 7, status: 'queueing' }, data: { status: 'pending' },
     }));
     expect(result).toMatchObject({ batchId: 7, status: 'pending', feedbackCount: 2, jobId: 'job-7' });
   });
@@ -189,6 +194,28 @@ describe('Task A service orchestration', () => {
     const result = await service.enqueueBatch(7);
     expect(result).toMatchObject({ batchId: 7, jobId: 'job-7', status: 'pending', alreadyQueued: true });
     expect(queue.add).not.toHaveBeenCalled();
+  });
+
+  it('does not create duplicate retry jobs when another request owns queueing', async () => {
+    const { service, prisma, queue, batch } = setup();
+    const original = { ...batch, status: 'failed' };
+    const latest = { ...batch, status: 'queueing', aiJobId: null };
+    prisma.feedbackBatch.findUnique.mockResolvedValueOnce(original).mockResolvedValueOnce(latest);
+    prisma.feedbackBatch.updateMany.mockResolvedValueOnce({ count: 0 });
+    const result = await service.enqueueBatch(7);
+    expect(result).toMatchObject({ batchId: 7, status: 'queueing', alreadyQueued: true });
+    expect(queue.add).not.toHaveBeenCalled();
+  });
+
+  it('marks a batch failed and reports Redis queue failure during retry', async () => {
+    const { service, prisma, queue } = setup();
+    prisma.feedbackBatch.findUnique.mockResolvedValueOnce({ id: 7, status: 'failed', updatedAt: new Date() });
+    queue.add.mockRejectedValueOnce(new Error('Redis unavailable'));
+    await expect(service.enqueueBatch(7)).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(prisma.feedbackBatch.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 7, status: 'queueing' },
+      data: expect.objectContaining({ status: 'failed', finishedAt: expect.any(Date) }),
+    }));
   });
 
   it('reports a missing batch and blocks re-analysis after staff review', async () => {
