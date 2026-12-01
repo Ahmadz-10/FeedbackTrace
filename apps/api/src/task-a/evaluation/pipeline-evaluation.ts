@@ -1,5 +1,6 @@
 import { ASPECT_TAXONOMY, REASON_CATEGORIES } from '@feedbacktrace/contracts';
-import { classificationMetrics, evidenceMetrics } from './metrics.js';
+import { classificationMetrics } from './metrics.js';
+import { evaluateEvidenceAndReferences } from './evidence-eval.js';
 import { multiLabelMetrics } from './multi-label-metrics.js';
 import { pairwiseConsolidationMetrics, retentionMetrics } from './consolidation-eval.js';
 
@@ -12,6 +13,8 @@ export interface PipelineEvaluationRow {
   evidence_quotes?: string[];
   evidence?: Array<{ quote: string; start_char?: number | null; end_char?: number | null }>;
   finding_group_id?: string | null;
+  expected_reference_feedback_ids?: string[];
+  reference_feedback_ids?: string[];
   single_feedback_support?: boolean;
   minority_feedback_ids?: string[];
 }
@@ -21,31 +24,6 @@ function assertUniqueIds(rows: readonly PipelineEvaluationRow[], label: string):
   if (new Set(ids).size !== ids.length) throw new Error(label + ' feedback_id values must be unique.');
 }
 
-function exactQuoteMetrics(expected: string[][], predicted: string[][]) {
-  let truePositive = 0;
-  let predictedTotal = 0;
-  let expectedTotal = 0;
-  let exactRows = 0;
-  expected.forEach((row, index) => {
-    const expectedSet = new Set(row);
-    const predictedSet = new Set(predicted[index]);
-    truePositive += [...predictedSet].filter((quote) => expectedSet.has(quote)).length;
-    predictedTotal += predictedSet.size;
-    expectedTotal += expectedSet.size;
-    if (JSON.stringify([...expectedSet].sort()) === JSON.stringify([...predictedSet].sort())) exactRows += 1;
-  });
-  const precision = predictedTotal ? truePositive / predictedTotal : 0;
-  const recall = expectedTotal ? truePositive / expectedTotal : 0;
-  return {
-    precision,
-    recall,
-    f1: precision + recall ? 2 * precision * recall / (precision + recall) : 0,
-    exactMatchRate: exactRows / (expected.length || 1),
-    expectedQuotes: expectedTotal,
-    predictedQuotes: predictedTotal,
-    exactQuotes: truePositive,
-  };
-}
 
 function groupRows(rows: readonly PipelineEvaluationRow[]): string[][] | null {
   if (rows.some((row) => !row.finding_group_id)) return null;
@@ -100,24 +78,8 @@ export function evaluateTaskAPipeline(
       )
     : null;
 
-  const expectedEvidence = goldRows.map((row) => row.evidence_quotes ?? []);
-  const predictedEvidence = aligned.map((row) => row.evidence?.map((item) => item.quote) ?? row.evidence_quotes ?? []);
-  const evidenceExact = goldRows.some((row) => row.evidence_quotes !== undefined)
-    ? exactQuoteMetrics(expectedEvidence, predictedEvidence)
-    : null;
-  const validityItems = goldRows.flatMap((row, index) => {
-    const evidence = aligned[index].evidence;
-    if (evidence) {
-      return evidence.map((item) => ({
-        quote: item.quote,
-        source: row.text,
-        startChar: item.start_char,
-        endChar: item.end_char,
-      }));
-    }
-    return (aligned[index].evidence_quotes ?? []).map((quote) => ({ quote, source: row.text }));
-  });
-  const evidenceValidity = evidenceMetrics(validityItems);
+  const evidenceEvaluation = evaluateEvidenceAndReferences(goldRows, aligned);
+
 
   const expectedGroups = groupRows(goldRows);
   const predictedGroups = groupRows(aligned);
@@ -148,7 +110,8 @@ export function evaluateTaskAPipeline(
     },
     aspects,
     reasons,
-    evidence: { validity: evidenceValidity, exactMatch: evidenceExact },
+    evidence: { validity: evidenceEvaluation.validity, exactMatch: evidenceEvaluation.exactMatch },
+    referenceIntegrity: evidenceEvaluation.references,
     consolidation,
     singleFeedbackRetention,
     minorityRetention,
