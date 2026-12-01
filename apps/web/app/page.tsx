@@ -1,10 +1,12 @@
 'use client';
 
-import { type FormEvent, useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { api, getToken, setToken } from '@/lib/api';
 
 type User = { id: number; name: string; email: string; role: string };
-type Batch = { id: number; batchCode: string; title: string | null; status: string; _count: { records: number; findings: number } };
+type PageResponse<T> = { items: T[]; page: number; pageSize: number; total: number; totalPages: number };
+type WorkspaceStats = { batches: number; feedbackRecords: number; findings: number; pendingReview: number };
+type Batch = { id: number; batchCode: string; title: string | null; status: string; stats?: { totalFeedbacks?: number; processedFeedbacks?: number; analyzedFeedbacks?: number; skippedFeedbacks?: number; failedFeedbacks?: number; progressPercent?: number } | null; errorMessage?: string | null; _count: { records: number; findings: number } };
 type Evidence = { quote: string; startChar: number | null; endChar: number | null; status: string };
 type Mention = {
   aspectCode: string; proposedAspectLabel: string | null; sentiment: string;
@@ -34,6 +36,18 @@ export default function HomePage() {
   const [page, setPage] = useState<'overview' | 'batches' | 'batch-detail' | 'findings' | 'ipa'>('overview');
   const [batches, setBatches] = useState<Batch[]>([]);
   const [findings, setFindings] = useState<Finding[]>([]);
+  const [overviewStats, setOverviewStats] = useState<WorkspaceStats>({ batches: 0, feedbackRecords: 0, findings: 0, pendingReview: 0 });
+  const [batchSearch, setBatchSearch] = useState('');
+  const [batchStatus, setBatchStatus] = useState('');
+  const [batchPage, setBatchPage] = useState(1);
+  const [batchTotalPages, setBatchTotalPages] = useState(1);
+  const [batchTotal, setBatchTotal] = useState(0);
+  const [findingSearch, setFindingSearch] = useState('');
+  const [findingStatus, setFindingStatus] = useState('');
+  const [findingAspect, setFindingAspect] = useState('');
+  const [findingPage, setFindingPage] = useState(1);
+  const [findingTotalPages, setFindingTotalPages] = useState(1);
+  const [findingTotal, setFindingTotal] = useState(0);
   const [selectedBatch, setSelectedBatch] = useState<BatchDetails | null>(null);
   const [selectedFinding, setSelectedFinding] = useState<FindingDetails | null>(null);
   const [editTitle, setEditTitle] = useState('');
@@ -49,13 +63,30 @@ export default function HomePage() {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
 
-  async function loadWorkspace() {
-    const [batchRows, findingRows] = await Promise.all([
-      api<Batch[]>('/api/v1/task-a/batches'),
-      api<Finding[]>('/api/v1/task-a/findings'),
+  async function loadWorkspace(options: { batchPage?: number; findingPage?: number } = {}) {
+    const nextBatchPage = options.batchPage ?? batchPage;
+    const nextFindingPage = options.findingPage ?? findingPage;
+    const batchParams = new URLSearchParams({ page: String(nextBatchPage), pageSize: '10' });
+    if (batchSearch.trim()) batchParams.set('search', batchSearch.trim());
+    if (batchStatus) batchParams.set('status', batchStatus);
+    const findingParams = new URLSearchParams({ page: String(nextFindingPage), pageSize: '10' });
+    if (findingSearch.trim()) findingParams.set('search', findingSearch.trim());
+    if (findingStatus) findingParams.set('reviewStatus', findingStatus);
+    if (findingAspect.trim()) findingParams.set('aspectCode', findingAspect.trim());
+    const [batchResult, findingResult, summary] = await Promise.all([
+      api<PageResponse<Batch>>('/api/v1/task-a/batches?' + batchParams.toString()),
+      api<PageResponse<Finding>>('/api/v1/task-a/findings?' + findingParams.toString()),
+      api<WorkspaceStats>('/api/v1/task-a/overview'),
     ]);
-    setBatches(batchRows);
-    setFindings(findingRows);
+    setBatches(batchResult.items);
+    setBatchPage(batchResult.page);
+    setBatchTotalPages(batchResult.totalPages);
+    setBatchTotal(batchResult.total);
+    setFindings(findingResult.items);
+    setFindingPage(findingResult.page);
+    setFindingTotalPages(findingResult.totalPages);
+    setFindingTotal(findingResult.total);
+    setOverviewStats(summary);
   }
 
   useEffect(() => {
@@ -92,12 +123,7 @@ export default function HomePage() {
     return () => window.clearInterval(timer);
   }, [token, user, hasActiveBatches, selectedBatch?.id, selectedBatch?.status]);
 
-  const stats = useMemo(() => ({
-    batches: batches.length,
-    feedback: batches.reduce((sum, batch) => sum + batch._count.records, 0),
-    findings: findings.length,
-    pending: findings.filter((finding) => finding.reviewStatus === 'pending_review').length,
-  }), [batches, findings]);
+  const stats = overviewStats;
 
   async function login(event: FormEvent) {
     event.preventDefault();
@@ -117,7 +143,7 @@ export default function HomePage() {
 
   function logout() {
     setToken(null); setTokenState(null); setUser(null);
-    setBatches([]); setFindings([]); setSelectedBatch(null); setSelectedFinding(null);
+    setBatches([]); setFindings([]); setOverviewStats({ batches: 0, feedbackRecords: 0, findings: 0, pendingReview: 0 }); setSelectedBatch(null); setSelectedFinding(null);
   }
 
   async function openBatch(batch: Batch) {
@@ -159,7 +185,7 @@ export default function HomePage() {
         ? 'Imported ' + result.feedbackCount + ' feedback records into batch ' + result.batchCode + ', but analysis was not queued. Open the batch and retry. ' + (result.queueError ?? '')
         : 'Imported ' + result.feedbackCount + ' feedback records. Analysis is queued for batch ' + result.batchCode + '.');
       setCsv(null); setBatchTitle('');
-      await loadWorkspace();
+      await loadWorkspace({ batchPage: 1 });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'CSV import failed.');
     } finally { setLoading(false); }
@@ -177,7 +203,7 @@ export default function HomePage() {
       });
       setMessage('Finding ' + selectedFinding.findingCode + ' updated: ' + action + '.');
       setSelectedFinding(null);
-      await loadWorkspace();
+      await loadWorkspace({ findingPage: 1 });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Review failed.');
     } finally { setLoading(false); }
@@ -245,9 +271,9 @@ export default function HomePage() {
           <div className="page-heading"><div><p className="eyebrow">STUDENT FEEDBACK INTELLIGENCE</p><h1>Overview</h1><p className="muted">Operational summary from saved Task A feedback records.</p></div><button className="primary" onClick={() => setPage('batches')}>Import feedback</button></div>
           <div className="stat-grid">
             <Stat label="Feedback batches" value={stats.batches} />
-            <Stat label="Feedback records" value={stats.feedback} />
+            <Stat label="Feedback records" value={stats.feedbackRecords} />
             <Stat label="Consolidated findings" value={stats.findings} />
-            <Stat label="Awaiting staff review" value={stats.pending} />
+            <Stat label="Awaiting staff review" value={stats.pendingReview} />
           </div>
           <Panel title="Latest batches"><BatchTable batches={batches.slice(0, 6)} onSelect={openBatch} /></Panel>
           <Panel title="Recent findings"><FindingTable findings={findings.slice(0, 6)} onSelect={openFinding} /></Panel>
@@ -262,7 +288,15 @@ export default function HomePage() {
               <button className="primary" disabled={loading || !csv}>{loading ? 'Importing…' : 'Import and queue analysis'}</button>
             </form>
           </Panel>
-          <Panel title="All batches"><BatchTable batches={batches} onSelect={openBatch} /></Panel>
+          <Panel title="All batches">
+            <div className="filter-row">
+              <label>Search<input value={batchSearch} onChange={(e) => setBatchSearch(e.target.value)} placeholder="Batch code or title" /></label>
+              <label>Status<select value={batchStatus} onChange={(e) => setBatchStatus(e.target.value)}><option value="">All statuses</option><option value="queueing">Queueing</option><option value="pending">Pending</option><option value="processing">Processing</option><option value="completed">Completed</option><option value="partially_completed">Partial</option><option value="failed">Failed</option></select></label>
+              <button className="primary" disabled={loading} onClick={() => void loadWorkspace({ batchPage: 1 })}>Apply filters</button>
+            </div>
+            <BatchTable batches={batches} onSelect={openBatch} />
+            <Pagination page={batchPage} totalPages={batchTotalPages} total={batchTotal} onChange={(next) => void loadWorkspace({ batchPage: next })} />
+          </Panel>
         </>}
         {page === 'batch-detail' && selectedBatch && <>
           <div className="page-heading">
@@ -272,6 +306,12 @@ export default function HomePage() {
               <button onClick={() => { setSelectedBatch(null); setPage('batches'); }}>Back to batches</button>
             </div>
           </div>
+          {selectedBatch.stats && <div className="progress-panel">
+            <div className="progress-caption"><b>Analysis progress</b><span>{selectedBatch.stats.progressPercent ?? 0}%</span></div>
+            <div className="progress-track"><div className="progress-fill" style={{ width: (selectedBatch.stats.progressPercent ?? 0) + '%' }} /></div>
+            <small>{selectedBatch.stats.processedFeedbacks ?? 0} / {selectedBatch.stats.totalFeedbacks ?? selectedBatch.records.length} records processed</small>
+            {selectedBatch.errorMessage && <p className="muted">{selectedBatch.errorMessage}</p>}
+          </div>}
           <div className="stat-grid">
             <Stat label="Feedback records" value={selectedBatch.records.length} />
             <Stat label="Consolidated findings" value={selectedBatch.findings.length} />
@@ -322,7 +362,16 @@ export default function HomePage() {
               </div>
             </> : <p className="muted">This finding has already been reviewed. Review history: {selectedFinding.reviews.map((item) => item.action + ' by ' + (item.reviewer?.name ?? 'unknown reviewer')).join(' · ') || 'No actions recorded.'}</p>}
           </Panel>}
-          <Panel title="Consolidated findings"><FindingTable findings={findings} onSelect={openFinding} /></Panel>
+          <Panel title="Consolidated findings">
+            <div className="filter-row">
+              <label>Search<input value={findingSearch} onChange={(e) => setFindingSearch(e.target.value)} placeholder="Finding title, code or summary" /></label>
+              <label>Review status<select value={findingStatus} onChange={(e) => setFindingStatus(e.target.value)}><option value="">All statuses</option><option value="pending_review">Pending review</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></label>
+              <label>Aspect<input value={findingAspect} onChange={(e) => setFindingAspect(e.target.value)} placeholder="e.g. service_speed" /></label>
+              <button className="primary" disabled={loading} onClick={() => void loadWorkspace({ findingPage: 1 })}>Apply filters</button>
+            </div>
+            <FindingTable findings={findings} onSelect={openFinding} />
+            <Pagination page={findingPage} totalPages={findingTotalPages} total={findingTotal} onChange={(next) => void loadWorkspace({ findingPage: next })} />
+          </Panel>
         </>}
         {page === 'ipa' && <>
           <div className="page-heading"><div><p className="eyebrow">TASK B · DECISION INTELLIGENCE</p><h1>Importance–Performance Analysis</h1><p className="muted">Calculate mean importance and performance scores by service aspect.</p></div></div>
@@ -338,6 +387,13 @@ export default function HomePage() {
         </>}
       </section>
     </main>
+  </div>;
+}
+
+function Pagination({ page, totalPages, total, onChange }: { page: number; totalPages: number; total: number; onChange: (page: number) => void }) {
+  return <div className="pagination">
+    <small>{total.toLocaleString()} records · Page {page} of {Math.max(1, totalPages)}</small>
+    <div><button disabled={page <= 1} onClick={() => onChange(page - 1)}>Previous</button><button disabled={page >= totalPages} onClick={() => onChange(page + 1)}>Next</button></div>
   </div>;
 }
 
