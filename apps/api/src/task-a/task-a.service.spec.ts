@@ -220,6 +220,22 @@ describe('Task A service orchestration', () => {
     expect(queue.add).not.toHaveBeenCalled();
   });
 
+  it('reuses a preallocated active BullMQ job when a batch is still queueing', async () => {
+    const { service, prisma, queue, batch } = setup();
+    const existing = { ...batch, status: 'queueing', aiJobId: 'task-a-batch-durable' };
+    prisma.feedbackBatch.findUnique.mockResolvedValueOnce(existing);
+    queue.getJob.mockResolvedValueOnce({
+      id: 'task-a-batch-durable',
+      getState: vi.fn().mockResolvedValue('waiting'),
+    });
+    const result = await service.enqueueBatch(7);
+    expect(result).toMatchObject({
+      batchId: 7, jobId: 'task-a-batch-durable', status: 'queueing', alreadyQueued: true,
+    });
+    expect(queue.add).not.toHaveBeenCalled();
+    expect(prisma.feedbackBatch.updateMany).not.toHaveBeenCalled();
+  });
+
   it('recovers a stale queueing claim left by a crashed API request', async () => {
     const { service, prisma, queue, batch } = setup();
     prisma.feedbackBatch.findUnique
