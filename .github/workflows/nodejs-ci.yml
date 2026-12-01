@@ -59,6 +59,7 @@ jobs:
       GROQ_API_KEY: ci-no-live-inference
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: 6379
+      TASK_A_QUEUE_INTEGRATION: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
