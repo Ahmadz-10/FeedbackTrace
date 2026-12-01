@@ -73,3 +73,9 @@ jobs:
         run: npm run build
       - name: Run API unit tests
         run: npm test
+      - name: Run Task A evaluation smoke test
+        run: >-
+          npm run evaluate:task-a --
+          --train apps/api/src/task-a/evaluation/fixtures/train.synthetic.jsonl
+          --test apps/api/src/task-a/evaluation/fixtures/test.synthetic.jsonl
+          --predictions apps/api/src/task-a/evaluation/fixtures/predictions.synthetic.jsonl
