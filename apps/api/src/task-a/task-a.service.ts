@@ -43,6 +43,8 @@ export class TaskAService {
         title: body.title || filename.replace(/\.csv$/i, ''),
         source: body.source || 'csv_import',
         createdBy: userId,
+        status: 'queueing',
+        stats: { totalFeedbacks: records.length, processedFeedbacks: 0, progressPercent: 0 },
         options: { allowProposedAspects, maxAspectsPerFeedback },
         records: { createMany: { data: records } },
       },
@@ -77,10 +79,15 @@ export class TaskAService {
 
     await this.prisma.feedbackBatch.update({
       where: { id: batch.id },
-      data: { aiJobId: String(job.id), status: 'pending' },
+      data: { aiJobId: String(job.id) },
     });
 
-    return { batchId: batch.id, batchCode: batch.batchCode, status: 'pending', feedbackCount: batch._count.records, jobId: String(job.id) };
+    await this.prisma.feedbackBatch.updateMany({
+      where: { id: batch.id, status: 'queueing' },
+      data: { status: 'pending' },
+    });
+    const latest = await this.prisma.feedbackBatch.findUnique({ where: { id: batch.id } });
+    return { batchId: batch.id, batchCode: batch.batchCode, status: latest?.status ?? 'pending', feedbackCount: batch._count.records, jobId: String(job.id) };
   }
 
   async enqueueBatch(batchId: number) {
@@ -90,6 +97,9 @@ export class TaskAService {
       throw new ConflictException('A batch with reviewed findings cannot be re-analysed.');
     }
 
+    if (batch.status === 'queueing') {
+      return { batchId, jobId: batch.aiJobId, status: 'queueing', alreadyQueued: true };
+    }
     if (batch.status === 'pending' || batch.status === 'processing') {
       const existingJob = batch.aiJobId ? await this.queue.getJob(batch.aiJobId) : null;
       if (existingJob) {
@@ -100,14 +110,15 @@ export class TaskAService {
       }
     }
 
-    // Optimistic compare-and-set prevents two staff requests from queueing two jobs.
+    // Move into a distinct queueing state before contacting Redis. Only one
+    // concurrent staff request can win this compare-and-set transition.
     const claimed = await this.prisma.feedbackBatch.updateMany({
       where: { id: batchId, updatedAt: batch.updatedAt, status: batch.status },
-      data: { status: 'pending', errorMessage: null },
+      data: { status: 'queueing', errorMessage: null },
     });
     if (!claimed.count) {
       const latest = await this.prisma.feedbackBatch.findUnique({ where: { id: batchId } });
-      if (latest && (latest.status === 'pending' || latest.status === 'processing')) {
+      if (latest && ['queueing', 'pending', 'processing'].includes(latest.status)) {
         return { batchId, jobId: latest.aiJobId, status: latest.status, alreadyQueued: true };
       }
       throw new ConflictException('The batch changed while a retry was being queued. Refresh and try again.');
@@ -123,8 +134,8 @@ export class TaskAService {
         removeOnFail: 1000,
       });
     } catch (error) {
-      await this.prisma.feedbackBatch.update({
-        where: { id: batchId },
+      await this.prisma.feedbackBatch.updateMany({
+        where: { id: batchId, status: 'queueing' },
         data: {
           status: 'failed',
           errorMessage: 'Analysis could not be queued. Check Redis and retry from the batch page.',
@@ -134,11 +145,12 @@ export class TaskAService {
       throw new ServiceUnavailableException('Analysis could not be queued. Check Redis and retry.');
     }
 
-    await this.prisma.feedbackBatch.update({
-      where: { id: batchId },
+    await this.prisma.feedbackBatch.updateMany({
+      where: { id: batchId, status: 'queueing' },
       data: { aiJobId: String(job.id), status: 'pending', errorMessage: null },
     });
-    return { batchId, jobId: String(job.id), status: 'pending' };
+    const latest = await this.prisma.feedbackBatch.findUnique({ where: { id: batchId } });
+    return { batchId, jobId: String(job.id), status: latest?.status ?? 'pending' };
   }
 
   async listBatches(query: TaskABatchQueryDto = new (class {
@@ -213,6 +225,8 @@ export class TaskAService {
       batchCode: batch.batchCode,
       status: batch.status,
       stats: { totalFeedbacks: batch._count.records, analysed, skipped, failed, totalFindings: batch._count.findings },
+      progress: batch.stats,
+      errorMessage: batch.errorMessage,
       mentions,
     };
   }
