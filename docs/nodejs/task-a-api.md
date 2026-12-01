@@ -53,6 +53,18 @@ An API retry first moves the batch into `queueing` using a conditional update. T
 
 BullMQ is still responsible for whole-job retries. Task A also has a bounded record-level model/evidence retry inside the worker. These are separate retry layers.
 
+## Real Redis integration test
+
+The API Vitest suite includes an opt-in BullMQ/Redis integration test for a successful job round-trip and a persisted failed-job state. GitHub Actions enables it with `TASK_A_QUEUE_INTEGRATION=1` while provisioning Redis as a service. To run the same check locally after `docker compose up -d`, use PowerShell:
+
+```powershell
+$env:TASK_A_QUEUE_INTEGRATION = "1"
+npm test
+Remove-Item Env:TASK_A_QUEUE_INTEGRATION
+```
+
+Without this opt-in variable, the Redis integration case is skipped so ordinary unit tests can run without a local Redis service. Service orchestration tests still cover duplicate queue claims, retry handling, and partial failures using mocked Prisma/queue dependencies.
+
 ## Persistence and restart behavior
 
 Prisma is the only Task A persistence layer. The worker writes analysis records, mentions, evidence, findings, links, and batch progress. The API reads those records back from PostgreSQL. Redis stores queue state and is not the source of truth for batch status or analysis results. Restarting API/worker services does not remove persisted output.
