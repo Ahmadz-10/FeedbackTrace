@@ -58,7 +58,7 @@ function setup() {
     $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
   };
   const queue = {
-    add: vi.fn().mockResolvedValue({ id: 'job-7' }),
+    add: vi.fn().mockImplementation(async (_name: string, _data: unknown, options: { jobId?: string }) => ({ id: options.jobId ?? 'job-7' })),
     getJob: vi.fn(),
   };
   const service = new TaskAService(prisma as never, {} as never, queue as never);
@@ -117,15 +117,17 @@ describe('Task A service orchestration', () => {
       commentText: '  Antrian   lama  ',
       normalizedText: 'Antrian lama',
     });
-    expect(queue.add).toHaveBeenCalledWith('analyze-batch', { batchId: 7 }, expect.objectContaining({ jobId: 'task-a-batch-7' }));
-    expect(prisma.feedbackBatch.update).toHaveBeenCalledWith(expect.objectContaining({
-      where: { id: 7 },
-      data: { aiJobId: 'job-7' },
+    const plannedJobId = createdBatch.data.aiJobId;
+    expect(plannedJobId).toMatch(/^task-a-batch-/);
+    expect(queue.add).toHaveBeenCalledWith('analyze-batch', { batchId: 7 }, expect.objectContaining({ jobId: plannedJobId }));
+    expect(prisma.feedbackBatch.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 7, status: 'queueing' },
+      data: { status: 'pending' },
     }));
     expect(prisma.feedbackBatch.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 7, status: 'queueing' }, data: { status: 'pending' },
     }));
-    expect(result).toMatchObject({ batchId: 7, status: 'pending', feedbackCount: 2, jobId: 'job-7' });
+    expect(result).toMatchObject({ batchId: 7, status: 'pending', feedbackCount: 2, jobId: plannedJobId });
   });
 
   it('keeps the imported batch and marks it failed when queueing fails', async () => {
@@ -228,7 +230,12 @@ describe('Task A service orchestration', () => {
     expect(prisma.feedbackBatch.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 7, updatedAt: expect.any(Date), status: 'queueing' },
     }));
-    expect(result).toMatchObject({ batchId: 7, jobId: 'job-7', status: 'pending' });
+    const persistedJobId = prisma.feedbackBatch.updateMany.mock.calls.find((call) =>
+      (call[0] as { data?: { aiJobId?: string } }).data?.aiJobId,
+    )?.[0].data.aiJobId;
+    expect(persistedJobId).toMatch(/^task-a-batch-/);
+    expect(queue.add).toHaveBeenCalledWith('analyze-batch', { batchId: 7 }, expect.objectContaining({ jobId: persistedJobId }));
+    expect(result).toMatchObject({ batchId: 7, status: 'pending', jobId: persistedJobId });
   });
 
   it('does not create duplicate retry jobs when another request owns queueing', async () => {
