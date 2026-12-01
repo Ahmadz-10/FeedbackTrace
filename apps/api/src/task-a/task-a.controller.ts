@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Param, ParseIntPipe, Post, UploadedFile, UseGuards, UseInterceptors, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Param, ParseIntPipe, Post, UploadedFile, UseGuards, UseInterceptors, Req, Query } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Express, Request } from 'express';
 import { memoryStorage } from 'multer';
@@ -7,12 +7,14 @@ import { StaffGuard } from '../auth/staff.guard.js';
 import { ImportBatchDto, ReviewFindingDto } from './task-a.dto.js';
 import { TaskAService } from './task-a.service.js';
 import { getCsvUploadError, TASK_A_CSV_MAX_BYTES } from './csv-upload.js';
+import { TaskABatchQueryDto, TaskAFindingQueryDto } from './task-a.query.dto.js';
 
 @Controller('api/v1/task-a')
 @UseGuards(JwtAuthGuard, StaffGuard)
 export class TaskAController {
   constructor(private readonly taskA: TaskAService) {}
   @Get('health') health() { return { status: 'ok', module: 'task_a', runtime: 'node' }; }
+  @Get('overview') overview() { return this.taskA.getOverview(); }
   @Post('batches')
   @UseInterceptors(FileInterceptor('file', {
     storage: memoryStorage(),
@@ -30,12 +32,13 @@ export class TaskAController {
     if (!file) throw new BadRequestException('A CSV file is required.');
     return this.taskA.importCsv(file.buffer, file.originalname, body, req.user.id);
   }
-  @Get('batches') listBatches() { return this.taskA.listBatches(); }
+  @Get('batches') listBatches(@Query() query: TaskABatchQueryDto) { return this.taskA.listBatches(query); }
   @Get('batches/:id') getBatch(@Param('id', ParseIntPipe) id: number) { return this.taskA.getBatch(id); }
   @Post('batches/:id/analyze') analyze(@Param('id', ParseIntPipe) id: number) { return this.taskA.enqueueBatch(id); }
   @Get('batches/:id/results') results(@Param('id', ParseIntPipe) id: number) { return this.taskA.getBatchResults(id); }
   @Get('batches/:id/summary') summary(@Param('id', ParseIntPipe) id: number) { return this.taskA.getBatchSummary(id); }
-  @Get('findings') findings() { return this.taskA.listFindings(); }
+  @Get('findings/approved-export') approvedFindingsExport() { return this.taskA.listApprovedFindingsForTaskB(); }
+  @Get('findings') findings(@Query() query: TaskAFindingQueryDto) { return this.taskA.listFindings(query); }
   @Get('findings/:code') finding(@Param('code') code: string) { return this.taskA.getFinding(code); }
   @Post('findings/:code/review')
   review(@Param('code') code: string, @Body() body: ReviewFindingDto, @Req() req: Request & { user: { id: number } }) {
