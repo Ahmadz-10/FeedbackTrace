@@ -21,7 +21,7 @@ Every analysis record and batch metadata must record the schema, prompt, and pip
 - Reason type: `satisfaction_driver`, `dissatisfaction_driver`, `neutral_observation`.
 - Finding type: `service_strength`, `service_weakness`, `mixed`, `observation`.
 - Review status: `pending_review`, `approved`, `rejected`.
-- Batch status: `pending`, `processing`, `completed`, `partially_completed`, `failed`.
+- Batch status: `queueing`, `pending`, `processing`, `completed`, `partially_completed`, `failed`.
 - Feedback analysis status: `analyzed`, `skipped`, `failed`.
 
 The taxonomy contains ten aspect codes and eleven reason categories. An unknown aspect may be retained as a proposed label only when the import option enables proposed aspects; it is persisted using aspect code `other` and its explicit proposed label. Unknown reason categories are normalized to `other_reason` by the analysis pipeline and must carry a quality flag.
@@ -42,6 +42,12 @@ Required headers: `feedback_id`, `question_id`, and `comment_text`. Optional hea
 | `maxAspectsPerFeedback` | integer | 1–10, optional |
 
 NestJS DTOs transform form-data values before validation. Boolean form values accept only `true` or `false`; malformed strings must fail validation rather than silently becoming false.
+
+## Batch progress and list APIs
+
+The API persists a short-lived `queueing` state while a CSV is being added to BullMQ. The worker advances it to `processing`; the batch then becomes `completed`, `partially_completed`, or `failed`. Progress is stored in the JSON `FeedbackBatch.stats` field, including total/processed/analyzed/skipped/failed record counts and `progressPercent`. The summary endpoint returns this persisted snapshot as `progress`.
+
+Batch and finding list APIs return a page envelope (`items`, `page`, `pageSize`, `total`, `totalPages`) and support server-side search/status filters. The Task A controller also exposes aggregate workspace counts at `GET /api/v1/task-a/overview`.
 
 ## Review request
 
@@ -89,7 +95,7 @@ The Task A export projection is validated by `taskAApprovedFindingSchema` and is
 }
 ```
 
-Only records with `reviewStatus === 'approved'` may be projected into this payload. Keep the contract aligned with `packages/contracts/src/task-b.ts`; coordinate changes to shared contracts with the Task B developer.
+Only records with `reviewStatus === 'approved'` may be projected into this payload. Task A exposes this projection at `GET /api/v1/task-a/findings/approved-export`, wrapped as `{ contract, count, findings }`. Task B should consume the `findings` array (its validation endpoint accepts an array) and must not consume pending or rejected findings. Keep the contract aligned with `packages/contracts/src/task-b.ts`; coordinate changes to shared contracts with the Task B developer.
 
 ## Database and migration
 
