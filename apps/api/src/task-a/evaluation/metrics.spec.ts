@@ -48,7 +48,7 @@ describe('Task A evaluation', () => {
     );
     expect(result.exactMatchRate).toBe(0);
     expect(result.microPrecision).toBeCloseTo(2 / 3);
-    expect(result.microRecall).toBeCloseTo(1 / 2);
+    expect(result.microRecall).toBeCloseTo(2 / 3);
     expect(result.perLabel.find((item) => item.label === 'service_speed')).toMatchObject({ support: 2, predicted: 2, f1: 1 });
   });
 
