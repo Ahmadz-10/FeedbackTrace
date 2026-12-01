@@ -16,9 +16,9 @@ Task A owns feedback CSV ingestion, privacy filtering, text preprocessing, aspec
 | 05 | Schema, references, evidence | Original-source quote/offset validation, feedback reference validator, bounded record retry, partial failure handling |
 | 06 | Finding consolidation | Reason-aware deterministic grouping, unique respondent counts, minority preservation, verified-excerpt summaries, deterministic finding IDs |
 | 07 | Job processing, API, persistence | Atomic worker claims, queueing-state transitions, persisted progress, paginated/searchable APIs, overview counts, retry/failure handling |
-| 08 | Dashboard | Server-side list filtering/pagination, batch progress display, queueing polling, review workspace retained |
-| 09 | Evaluation | Sentiment/aspect baselines plus gold-vs-prediction metrics for reason, evidence, grouping, singleton and minority retention |
-| 10 | Integration and handover | Approved-only Task B export, contract compatibility tests, CI evaluation smoke test, API/evaluation runbooks and sample fixtures |
+| 08 | Dashboard | Server-side list filtering/pagination, batch progress display, queueing polling, presentation components extracted from page state |
+| 09 | Evaluation | Sentiment/aspect baselines plus gold-vs-prediction metrics for reason, quote validity/exactness, feedback reference integrity, grouping, singleton and minority retention |
+| 10 | Integration and handover | Approved-only Task B export, contract compatibility tests, real Redis queue test, CI evaluation smoke test, synthetic demo package, Laravel migration plan and runbooks |
 
 ## Main Task A endpoints
 
