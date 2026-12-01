@@ -1,0 +1,8 @@
+{"feedback_id":"TR-001","text":"Layanan sangat cepat.","sentiment":"positive","aspects":["service_speed"],"reason_categories":["fast_service"]}
+{"feedback_id":"TR-002","text":"Petugas ramah dan membantu.","sentiment":"positive","aspects":["staff_professionalism"],"reason_categories":["helpful_professional_staff"]}
+{"feedback_id":"TR-003","text":"Antrean lama.","sentiment":"negative","aspects":["service_speed"],"reason_categories":["long_waiting_time"]}
+{"feedback_id":"TR-004","text":"Website sulit diakses.","sentiment":"negative","aspects":["digital_service_usability"],"reason_categories":["system_technical_issue"]}
+{"feedback_id":"TR-005","text":"Loket buka pukul delapan.","sentiment":"neutral","aspects":["service_availability"],"reason_categories":["other_reason"]}
+{"feedback_id":"TR-006","text":"Prosedur layanan dimulai setelah formulir diterima.","sentiment":"neutral","aspects":["procedure_clarity"],"reason_categories":["other_reason"]}
+{"feedback_id":"TR-007","text":"Petugas ramah namun sistem lambat.","sentiment":"mixed","aspects":["staff_professionalism","digital_service_usability"],"reason_categories":["helpful_professional_staff","system_technical_issue"]}
+{"feedback_id":"TR-008","text":"Informasi jelas tetapi waktu tunggu lama.","sentiment":"mixed","aspects":["procedure_clarity","service_speed"],"reason_categories":["clear_guidance","long_waiting_time"]}
