@@ -38,10 +38,13 @@ function setup() {
       findUnique: vi.fn().mockResolvedValue(batch),
       findMany: vi.fn().mockResolvedValue([batch]),
       count: vi.fn().mockResolvedValue(41),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       update: vi.fn().mockResolvedValue(batch),
     },
     findingReview: { count: vi.fn().mockResolvedValue(0) },
     consolidatedFinding: {
+      findMany: vi.fn().mockResolvedValue([]),
+      count: vi.fn().mockResolvedValue(13),
       findUnique: vi.fn().mockResolvedValue({
         id: 11,
         findingCode: 'FND-TEST',
