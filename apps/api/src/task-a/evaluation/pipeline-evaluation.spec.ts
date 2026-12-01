@@ -43,7 +43,7 @@ const predictions: PipelineEvaluationRow[] = [
     reason_categories: ['helpful_professional_staff', 'long_waiting_time'],
     evidence: [
       { quote: 'Petugas ramah', start_char: 0, end_char: 13 },
-      { quote: 'antrean lama', start_char: 22, end_char: 34 },
+      { quote: 'antrean lama', start_char: 21, end_char: 33 },
     ],
     finding_group_id: 'P-SPEED',
     minority_feedback_ids: ['F-3'],
