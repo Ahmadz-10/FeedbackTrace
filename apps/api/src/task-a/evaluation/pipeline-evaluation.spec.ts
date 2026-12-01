@@ -11,6 +11,7 @@ const gold: PipelineEvaluationRow[] = [
     reason_categories: ['helpful_professional_staff', 'long_waiting_time'],
     evidence_quotes: ['Petugas ramah', 'antrean lama'],
     finding_group_id: 'G-SPEED',
+    expected_reference_feedback_ids: ['F-1', 'F-2'],
     minority_feedback_ids: ['F-3'],
   },
   {
@@ -21,6 +22,7 @@ const gold: PipelineEvaluationRow[] = [
     reason_categories: ['long_waiting_time'],
     evidence_quotes: ['Antrean lama'],
     finding_group_id: 'G-SPEED',
+    expected_reference_feedback_ids: ['F-1', 'F-2'],
   },
   {
     feedback_id: 'F-3',
@@ -30,6 +32,7 @@ const gold: PipelineEvaluationRow[] = [
     reason_categories: ['helpful_professional_staff'],
     evidence_quotes: ['Petugas membantu'],
     finding_group_id: 'G-STAFF',
+    expected_reference_feedback_ids: ['F-3'],
     single_feedback_support: true,
   },
 ];
@@ -46,6 +49,7 @@ const predictions: PipelineEvaluationRow[] = [
       { quote: 'antrean lama', start_char: 21, end_char: 33 },
     ],
     finding_group_id: 'P-SPEED',
+    reference_feedback_ids: ['F-1', 'F-2'],
     minority_feedback_ids: ['F-3'],
   },
   {
@@ -56,6 +60,7 @@ const predictions: PipelineEvaluationRow[] = [
     reason_categories: ['long_waiting_time'],
     evidence: [{ quote: 'Antrean lama', start_char: 0, end_char: 12 }],
     finding_group_id: 'P-SPEED',
+    reference_feedback_ids: ['F-1', 'F-2'],
   },
   {
     feedback_id: 'F-3',
@@ -65,6 +70,7 @@ const predictions: PipelineEvaluationRow[] = [
     reason_categories: ['helpful_professional_staff'],
     evidence: [{ quote: 'Petugas membantu', start_char: 0, end_char: 16 }],
     finding_group_id: 'P-STAFF',
+    reference_feedback_ids: ['F-3'],
     single_feedback_support: true,
   },
 ];
@@ -78,6 +84,8 @@ describe('Task A pipeline evaluation', () => {
     expect(result.reasons?.microF1).toBe(1);
     expect(result.evidence.validity.validRate).toBe(1);
     expect(result.evidence.exactMatch?.f1).toBe(1);
+    expect(result.referenceIntegrity?.integrityRate).toBe(1);
+    expect(result.referenceIntegrity?.f1).toBe(1);
     expect(result.consolidation?.f1).toBe(1);
     expect(result.singleFeedbackRetention?.recall).toBe(1);
     expect(result.minorityRetention?.recall).toBe(1);
@@ -91,6 +99,17 @@ describe('Task A pipeline evaluation', () => {
     expect(result.evidence.validity.invalid).toBe(1);
     expect(result.evidence.validity.validRate).toBeLessThan(1);
     expect(result.evidence.exactMatch?.recall).toBeLessThan(1);
+  });
+
+  it('reports unknown feedback references and mismatched finding links', () => {
+    const invalid = predictions.map((row) => ({
+      ...row,
+      reference_feedback_ids: row.feedback_id === 'F-2' ? ['F-1', 'F-999'] : row.reference_feedback_ids,
+    }));
+    const result = evaluateTaskAPipeline(gold, invalid);
+    expect(result.referenceIntegrity?.invalidReferences).toBe(1);
+    expect(result.referenceIntegrity?.integrityRate).toBeLessThan(1);
+    expect(result.referenceIntegrity?.f1).toBeLessThan(1);
   });
 
   it('detects split/merge differences in consolidation assignments', () => {
