@@ -20,6 +20,8 @@ const rowSchema = z.object({
     end_char: z.number().int().nonnegative().nullable().optional(),
   })).optional(),
   finding_group_id: z.string().min(1).nullable().optional(),
+  expected_reference_feedback_ids: z.array(z.string().min(1)).optional(),
+  reference_feedback_ids: z.array(z.string().min(1)).optional(),
   single_feedback_support: z.boolean().optional(),
   minority_feedback_ids: z.array(z.string().min(1)).optional(),
 });
