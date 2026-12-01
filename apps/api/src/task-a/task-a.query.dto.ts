@@ -1,7 +1,7 @@
 import { Transform, Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
-const BATCH_STATUSES = ['pending', 'processing', 'completed', 'partially_completed', 'failed'];
+const BATCH_STATUSES = ['queueing', 'pending', 'processing', 'completed', 'partially_completed', 'failed'];
 const REVIEW_STATUSES = ['pending_review', 'approved', 'rejected'];
 
 export class TaskABatchQueryDto {
