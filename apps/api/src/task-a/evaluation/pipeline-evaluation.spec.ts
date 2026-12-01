@@ -104,7 +104,7 @@ describe('Task A pipeline evaluation', () => {
 
   it('rejects missing or extra prediction IDs rather than evaluating misaligned rows', () => {
     expect(() => evaluateTaskAPipeline(gold, predictions.slice(1))).toThrow(/exactly match gold IDs/);
-    expect(() => evaluateTaskAPipeline(gold, [...predictions, { ...predictions[0], feedback_id: 'F-4' }]))
+    expect(() => evaluateTaskAPipeline(gold, [...predictions, predictions[0]]))
       .toThrow(/unique/);
   });
 
