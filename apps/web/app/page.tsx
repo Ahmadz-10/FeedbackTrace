@@ -391,10 +391,3 @@ export default function HomePage() {
   </div>;
 }
 
-function Pagination({ page, totalPages, total, onChange }: { page: number; totalPages: number; total: number; onChange: (page: number) => void }) {
-  return <div className="pagination">
-    <small>{total.toLocaleString()} records · Page {page} of {Math.max(1, totalPages)}</small>
-    <div><button disabled={page <= 1} onClick={() => onChange(page - 1)}>Previous</button><button disabled={page >= totalPages} onClick={() => onChange(page + 1)}>Next</button></div>
-  </div>;
-}
-
