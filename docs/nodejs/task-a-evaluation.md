@@ -5,7 +5,7 @@
 The evaluation utilities distinguish baseline models from the actual Task A pipeline.
 
 - **Baseline evaluation**: TF-IDF logistic-regression sentiment classification and the existing keyword aspect baseline. Reports accuracy, macro/micro precision/recall/F1, confusion matrix, per-class metrics, and per-aspect scores.
-- **Pipeline evaluation**: compares one prediction per labeled test feedback ID against manually reviewed gold annotations. Reports sentiment, multi-label aspect extraction, multi-label reason-category extraction, exact evidence quote precision/recall/F1, quote validity against the original text and offsets, pairwise consolidation grouping, single-feedback finding retention, and minority-feedback retention where those gold annotations are supplied.
+- **Pipeline evaluation**: compares one prediction per labeled test feedback ID against manually reviewed gold annotations. Reports sentiment, multi-label aspect extraction, multi-label reason-category extraction, exact evidence quote precision/recall/F1, quote validity against the original text and offsets, feedback-reference integrity (known IDs, duplicate links, and link-set agreement), pairwise consolidation grouping, single-feedback finding retention, and minority-feedback retention where those gold annotations are supplied.
 - **Evidence ablation**: compares the raw model quote proposals with the deterministic source/offset validator. This is the acceptance effect of the validator on those proposals, not a measure of sentiment quality.
 - **Error analysis**: groups manually recorded errors by category and affected feedback ID.
 
@@ -23,8 +23,10 @@ Use one JSON object per line. Every record requires a unique `feedback_id`, orig
 | `finding_group_id` | Deterministic gold/predicted group identifier |
 | `single_feedback_support` | Whether the feedback belongs to a single-response finding |
 | `minority_feedback_ids` | IDs of dissenting feedback that must remain visible |
+| `expected_reference_feedback_ids` | Gold feedback IDs expected to be linked from this finding/record |
+| `reference_feedback_ids` | Feedback IDs linked by the predicted finding |
 
-Evidence offsets are zero-based JavaScript UTF-16 offsets, with an exclusive end index, measured against the unchanged original `text`. Do not calculate offsets against normalized or privacy-redacted text. An evidence quote with no offsets is still checked as an exact substring of the original text; a supplied offset pair must also match exactly.
+Reference-integrity annotations must point only to known `feedback_id` values in the same evaluation dataset; duplicated or unknown IDs are counted as invalid. Evidence offsets are zero-based JavaScript UTF-16 offsets, with an exclusive end index, measured against the unchanged original `text`. Do not calculate offsets against normalized or privacy-redacted text. An evidence quote with no offsets is still checked as an exact substring of the original text; a supplied offset pair must also match exactly.
 
 Prediction rows must contain exactly the same unique feedback IDs as the gold test file. The evaluator rejects missing, duplicate, or extra IDs rather than silently comparing misaligned rows.
 
