@@ -5,7 +5,7 @@ import { api, getToken, setToken } from '@/lib/api';
 
 type User = { id: number; name: string; email: string; role: string };
 type PageResponse<T> = { items: T[]; page: number; pageSize: number; total: number; totalPages: number };
-type WorkspaceStats = { batches: number; feedbackRecords: number; findings: number; pendingReview: number };
+type WorkspaceStats = { batches: number; feedbackRecords: number; findings: number; pendingReview: number; activeBatches: number };
 type Batch = { id: number; batchCode: string; title: string | null; status: string; stats?: { totalFeedbacks?: number; processedFeedbacks?: number; analyzedFeedbacks?: number; skippedFeedbacks?: number; failedFeedbacks?: number; progressPercent?: number } | null; errorMessage?: string | null; _count: { records: number; findings: number } };
 type Evidence = { quote: string; startChar: number | null; endChar: number | null; status: string };
 type Mention = {
@@ -36,7 +36,7 @@ export default function HomePage() {
   const [page, setPage] = useState<'overview' | 'batches' | 'batch-detail' | 'findings' | 'ipa'>('overview');
   const [batches, setBatches] = useState<Batch[]>([]);
   const [findings, setFindings] = useState<Finding[]>([]);
-  const [overviewStats, setOverviewStats] = useState<WorkspaceStats>({ batches: 0, feedbackRecords: 0, findings: 0, pendingReview: 0 });
+  const [overviewStats, setOverviewStats] = useState<WorkspaceStats>({ batches: 0, feedbackRecords: 0, findings: 0, pendingReview: 0, activeBatches: 0 });
   const [batchSearch, setBatchSearch] = useState('');
   const [batchStatus, setBatchStatus] = useState('');
   const [batchPage, setBatchPage] = useState(1);
@@ -104,7 +104,7 @@ export default function HomePage() {
     loadWorkspace().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : 'Unable to load workspace.'));
   }, [token, user]);
 
-  const hasActiveBatches = batches.some((batch) => ['queueing', 'pending', 'processing'].includes(batch.status));
+  const hasActiveBatches = overviewStats.activeBatches > 0 || Boolean(selectedBatch && ['queueing', 'pending', 'processing'].includes(selectedBatch.status));
 
   useEffect(() => {
     if (!token || !user || !hasActiveBatches) return;
@@ -143,7 +143,7 @@ export default function HomePage() {
 
   function logout() {
     setToken(null); setTokenState(null); setUser(null);
-    setBatches([]); setFindings([]); setOverviewStats({ batches: 0, feedbackRecords: 0, findings: 0, pendingReview: 0 }); setSelectedBatch(null); setSelectedFinding(null);
+    setBatches([]); setFindings([]); setOverviewStats({ batches: 0, feedbackRecords: 0, findings: 0, pendingReview: 0, activeBatches: 0 }); setSelectedBatch(null); setSelectedFinding(null);
   }
 
   async function openBatch(batch: Batch) {
