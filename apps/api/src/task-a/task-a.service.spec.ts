@@ -175,13 +175,13 @@ describe('Task A service orchestration', () => {
 
   it('returns aggregate workspace counts independent of the current list page', async () => {
     const { service, prisma } = setup();
-    prisma.feedbackBatch.count.mockResolvedValue(4);
+    prisma.feedbackBatch.count.mockResolvedValueOnce(4).mockResolvedValueOnce(2);
     prisma.feedbackRecord.count.mockResolvedValue(80);
     prisma.consolidatedFinding.count.mockReset()
       .mockResolvedValueOnce(13)
       .mockResolvedValueOnce(6);
     await expect(service.getOverview()).resolves.toEqual({
-      batches: 4, feedbackRecords: 80, findings: 13, pendingReview: 6,
+      batches: 4, feedbackRecords: 80, findings: 13, pendingReview: 6, activeBatches: 2,
     });
   });
 
