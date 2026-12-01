@@ -98,7 +98,11 @@ export class TaskAService {
     }
 
     if (batch.status === 'queueing') {
-      return { batchId, jobId: batch.aiJobId, status: 'queueing', alreadyQueued: true };
+      const queueClaimAgeMs = Date.now() - new Date(batch.updatedAt).getTime();
+      if (queueClaimAgeMs < 60_000) {
+        return { batchId, jobId: batch.aiJobId, status: 'queueing', alreadyQueued: true };
+      }
+      // Recover a queue request abandoned by a crashed API process after one minute.
     }
     if (batch.status === 'pending' || batch.status === 'processing') {
       const existingJob = batch.aiJobId ? await this.queue.getJob(batch.aiJobId) : null;
@@ -372,8 +376,15 @@ export class TaskAService {
       throw new ConflictException('A batch with reviewed findings cannot be re-analysed.');
     }
 
+    if (batch.status === 'completed') {
+      return { batchId, status: 'completed', alreadyCompleted: true, totalFeedbacks: batch.records.length };
+    }
+    if (batch.status === 'processing') {
+      return { batchId, status: 'processing', alreadyRunning: true, totalFeedbacks: batch.records.length };
+    }
+
     const claimed = await this.prisma.feedbackBatch.updateMany({
-      where: { id: batchId, status: { not: 'processing' } },
+      where: { id: batchId, status: { in: ['queueing', 'pending', 'failed', 'partially_completed'] } },
       data: {
         status: 'processing',
         startedAt: new Date(),
@@ -393,6 +404,7 @@ export class TaskAService {
       return { batchId, status: 'processing', alreadyRunning: true, totalFeedbacks: batch.records.length };
     }
 
+    try {
     const options = (batch.options ?? {}) as { allowProposedAspects?: boolean; maxAspectsPerFeedback?: number };
     const results: Array<{
       recordId: number; feedbackId: string; commentText: string; status: string;
@@ -602,5 +614,16 @@ export class TaskAService {
     const skipped = results.filter((item) => item.status === 'skipped').length;
     const failed = results.filter((item) => item.status === 'failed').length;
     return { batchId, status: failed === results.length ? 'failed' : failed > 0 ? 'partially_completed' : 'completed', totalFeedbacks: results.length, analyzed: analysed, skipped, failed, findings: consolidatedGroups.length };
+    } catch (error) {
+      await this.prisma.feedbackBatch.updateMany({
+        where: { id: batchId, status: 'processing' },
+        data: {
+          status: 'failed',
+          errorMessage: error instanceof Error ? error.message.slice(0, 500) : 'Unexpected worker failure.',
+          finishedAt: new Date(),
+        },
+      });
+      throw error;
+    }
   }
 }
