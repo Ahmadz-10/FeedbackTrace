@@ -372,15 +372,14 @@ export class TaskAService {
     });
     if (!batch) throw new NotFoundException('Batch not found.');
     if (!batch.records.length) throw new BadRequestException('Batch contains no feedback.');
-    if (await this.prisma.findingReview.count({ where: { finding: { batchId } } })) {
-      throw new ConflictException('A batch with reviewed findings cannot be re-analysed.');
-    }
-
     if (batch.status === 'completed') {
       return { batchId, status: 'completed', alreadyCompleted: true, totalFeedbacks: batch.records.length };
     }
     if (batch.status === 'processing') {
       return { batchId, status: 'processing', alreadyRunning: true, totalFeedbacks: batch.records.length };
+    }
+    if (await this.prisma.findingReview.count({ where: { finding: { batchId } } })) {
+      throw new ConflictException('A batch with reviewed findings cannot be re-analysed.');
     }
 
     const claimed = await this.prisma.feedbackBatch.updateMany({
@@ -401,7 +400,14 @@ export class TaskAService {
       },
     });
     if (!claimed.count) {
-      return { batchId, status: 'processing', alreadyRunning: true, totalFeedbacks: batch.records.length };
+      const latest = await this.prisma.feedbackBatch.findUnique({ where: { id: batchId } });
+      if (latest?.status === 'completed') {
+        return { batchId, status: 'completed', alreadyCompleted: true, totalFeedbacks: batch.records.length };
+      }
+      if (latest?.status === 'processing') {
+        return { batchId, status: 'processing', alreadyRunning: true, totalFeedbacks: batch.records.length };
+      }
+      throw new ConflictException('Batch status changed before the worker could claim it.');
     }
 
     try {
