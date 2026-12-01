@@ -185,6 +185,28 @@ describe('Task A service orchestration', () => {
     });
   });
 
+  it('exports only approved findings in the shared Task B contract', async () => {
+    const { service, prisma } = setup();
+    prisma.consolidatedFinding.findMany.mockResolvedValueOnce([{
+      findingCode: 'FND-APPROVED',
+      reviewStatus: 'approved',
+      aspectCode: 'service_speed',
+      issueTitle: 'Long queues',
+      issueSummary: 'Students report long waiting times.',
+      uniqueFeedbackCount: 2,
+      sentimentDistribution: { positive: 0, negative: 2, neutral: 0, mixed: 0 },
+    }]);
+    const result = await service.listApprovedFindingsForTaskB();
+    expect(prisma.consolidatedFinding.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { reviewStatus: 'approved' },
+    }));
+    expect(result).toMatchObject({
+      contract: 'taskAApprovedFindingSchema@1.0',
+      count: 1,
+      findings: [{ findingId: 'FND-APPROVED', reviewStatus: 'approved', uniqueFeedbackCount: 2 }],
+    });
+  });
+
   it('does not enqueue a second job while a batch already has an active job', async () => {
     const { service, queue } = setup();
     queue.getJob.mockResolvedValue({
