@@ -4,6 +4,7 @@ import { ASPECT_TAXONOMY } from '@feedbacktrace/contracts';
 import { classificationMetrics } from './metrics.js';
 import { keywordAspectBaseline } from './keyword-aspect-baseline.js';
 import { TfidfLogisticRegression } from './tfidf-sentiment-baseline.js';
+import { evaluateTaskAPipeline } from './pipeline-evaluation.js';
 
 const sentimentSchema = z.enum(['positive', 'negative', 'neutral', 'mixed']);
 const rowSchema = z.object({
@@ -11,6 +12,16 @@ const rowSchema = z.object({
   text: z.string().trim().min(1).max(20000),
   sentiment: sentimentSchema,
   aspects: z.array(z.string().trim().min(1)),
+  reason_categories: z.array(z.string().trim().min(1)).optional(),
+  evidence_quotes: z.array(z.string().max(1000)).optional(),
+  evidence: z.array(z.object({
+    quote: z.string().max(1000),
+    start_char: z.number().int().nonnegative().nullable().optional(),
+    end_char: z.number().int().nonnegative().nullable().optional(),
+  })).optional(),
+  finding_group_id: z.string().min(1).nullable().optional(),
+  single_feedback_support: z.boolean().optional(),
+  minority_feedback_ids: z.array(z.string().min(1)).optional(),
 });
 
 export type LabeledFeedback = z.infer<typeof rowSchema>;
@@ -111,16 +122,20 @@ async function main() {
   const trainPath = argumentValue(args, '--train');
   const testPath = argumentValue(args, '--test');
   const outputPath = argumentValue(args, '--out');
+  const predictionsPath = argumentValue(args, '--predictions');
   if (!trainPath || !testPath) {
-    throw new Error('Usage: npm run evaluate:task-a -- --train <train.jsonl> --test <test.jsonl> [--out <report.json>]');
+    throw new Error('Usage: npm run evaluate:task-a -- --train <train.jsonl> --test <test.jsonl> [--predictions <predictions.jsonl>] [--out <report.json>]');
   }
 
   const [trainingRows, testRows] = await Promise.all([readJsonl(trainPath), readJsonl(testPath)]);
+  const predictions = predictionsPath ? await readJsonl(predictionsPath) : null;
   const report = {
     evaluatedAt: new Date().toISOString(),
     trainingFile: trainPath,
     testFile: testPath,
+    ...(predictionsPath ? { predictionsFile: predictionsPath } : {}),
     ...evaluateTaskABaselines(trainingRows, testRows),
+    ...(predictions ? { pipeline: evaluateTaskAPipeline(testRows, predictions) } : {}),
   };
   const json = JSON.stringify(report, null, 2);
   if (outputPath) {
