@@ -105,15 +105,18 @@ export function evaluateTaskAPipeline(
   const evidenceExact = goldRows.some((row) => row.evidence_quotes !== undefined)
     ? exactQuoteMetrics(expectedEvidence, predictedEvidence)
     : null;
-  const validityItems = goldRows.flatMap((row, index) =>
-    (aligned[index].evidence ?? (aligned[index].evidence_quotes ?? []).map((quote) => ({ quote })))
-      .map((item) => ({
+  const validityItems = goldRows.flatMap((row, index) => {
+    const evidence = aligned[index].evidence;
+    if (evidence) {
+      return evidence.map((item) => ({
         quote: item.quote,
         source: row.text,
-        startChar: 'start_char' in item ? item.start_char : undefined,
-        endChar: 'end_char' in item ? item.end_char : undefined,
-      })),
-  );
+        startChar: item.start_char,
+        endChar: item.end_char,
+      }));
+    }
+    return (aligned[index].evidence_quotes ?? []).map((quote) => ({ quote, source: row.text }));
+  });
   const evidenceValidity = evidenceMetrics(validityItems);
 
   const expectedGroups = groupRows(goldRows);
