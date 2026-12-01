@@ -175,9 +175,9 @@ describe('Task A service orchestration', () => {
 
   it('returns aggregate workspace counts independent of the current list page', async () => {
     const { service, prisma } = setup();
-    prisma.feedbackBatch.count = vi.fn().mockResolvedValue(4);
-    prisma.feedbackRecord.count = vi.fn().mockResolvedValue(80);
-    prisma.consolidatedFinding.count = vi.fn()
+    prisma.feedbackBatch.count.mockResolvedValue(4);
+    prisma.feedbackRecord.count.mockResolvedValue(80);
+    prisma.consolidatedFinding.count.mockReset()
       .mockResolvedValueOnce(13)
       .mockResolvedValueOnce(6);
     await expect(service.getOverview()).resolves.toEqual({
