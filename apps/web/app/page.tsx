@@ -485,7 +485,7 @@ export default function HomePage() {
             {selectedFinding.minorityViews?.length > 0 && <div className="detail-list"><b>Minority views</b>{selectedFinding.minorityViews.map((view, index) => <p key={index} className="muted">{view.feedback_id || 'Feedback'} · {view.sentiment || 'different view'} · {view.summary || 'Alternative view retained.'}</p>)}</div>}
             <div className="detail-list"><b>Supporting original feedback</b>
               {selectedFinding.feedbackLinks.map((link) => <article className="feedback-detail" key={link.feedbackRecord.id}>
-                <div className="evidence-heading"><b>{link.feedbackRecord.feedbackId}</b><span>{link.feedbackRecord.questionId}</span></div>
+                <div className="evidence-heading"><b>{link.feedbackRecord.feedbackId}{link.feedbackRecord.feedbackIdGenerated ? ' · generated' : ''}</b><span>{link.feedbackRecord.questionId ?? 'Question not supplied'}</span></div>
                 <p className="source-comment">{link.feedbackRecord.commentText}</p>
                 {link.feedbackRecord.analysis?.aspectMentions.flatMap((mention) => mention.evidence).map((item, index) =>
                   <blockquote className="evidence-quote" key={index}>“{item.quote}” <small>{item.status}</small></blockquote>)}
