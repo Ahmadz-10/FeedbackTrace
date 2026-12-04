@@ -8,9 +8,14 @@ export const reviewStatusSchema = z.enum(['pending_review', 'approved', 'rejecte
 export const batchStatusSchema = z.enum(['pending', 'processing', 'completed', 'partially_completed', 'failed']);
 export const analysisStatusSchema = z.enum(['analyzed', 'skipped', 'failed']);
 
+const optionalSourceIdentifierSchema = z.preprocess(
+  (value) => typeof value === 'string' && value.trim() === '' ? undefined : value,
+  z.string().trim().min(1).max(100).optional().nullable(),
+);
+
 export const feedbackCsvRowSchema = z.object({
-  feedback_id: z.string().trim().min(1).max(100).optional().nullable(),
-  question_id: z.string().trim().min(1).max(100).optional().nullable(),
+  feedback_id: optionalSourceIdentifierSchema,
+  question_id: optionalSourceIdentifierSchema,
   // Blank comments remain importable so the pipeline can persist a skipped record and quality flag.
   comment_text: z.string().max(20000),
   submitted_at: z.string().optional().nullable(),
