@@ -29,6 +29,15 @@ type FindingDetails = Finding & {
   reviews: Array<{ action: string; note: string | null; createdAt: string; reviewer: { name: string } | null }>;
 };
 
+function BrandGlyph() {
+  return <svg viewBox="0 0 48 48" role="img" aria-label="FeedbackTrace logo">
+    <circle cx="20" cy="19" r="13" fill="none" stroke="currentColor" strokeWidth="4" />
+    <path d="M29.5 28.5 41 40" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
+    <path d="M13 16h14M13 21h10" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+    <path d="M13 26h7" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+  </svg>;
+}
+
 export default function HomePage() {
   const [token, setTokenState] = useState<string | null>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -237,47 +246,152 @@ export default function HomePage() {
   }
 
   if (!token || !user) {
-    return <main className="login-shell"><form className="login-card" onSubmit={login}>
-      <div className="brand-mark">F</div><p className="eyebrow">NODE.JS EDITION</p><h1>FeedbackTrace</h1>
-      <p className="muted">Sign in with an authorized staff account to analyze student feedback and review findings.</p>
-      {error && <div className="alert error">{error}</div>}
-      <label>Email<input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-      <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-      <button className="primary full" disabled={loading}>{loading ? 'Signing in…' : 'Sign in'}</button>
-      <small className="muted">Create the first staff account with the documented seed command.</small>
-    </form></main>;
+    return <main className="login-shell">
+      <section className="login-intro">
+        <div className="login-brand"><span className="brand-mark"><BrandGlyph /></span><span>Feedback<strong>Trace</strong></span></div>
+        <p className="eyebrow">FROM STUDENT VOICES TO BETTER CAMPUS SERVICES</p>
+        <h1>Listen. Understand. <span>Improve.</span></h1>
+        <p>Turn student feedback into structured insight, evidence-backed findings, and clearer service priorities.</p>
+        <div className="login-steps">
+          <span><b>01</b> Analyze feedback</span>
+          <span><b>02</b> Review evidence</span>
+          <span><b>03</b> Prioritize action</span>
+        </div>
+      </section>
+      <form className="login-card" onSubmit={login}>
+        <div className="login-card-heading"><span className="brand-mark"><BrandGlyph /></span><div><p className="eyebrow">STAFF WORKSPACE</p><h2>Welcome back</h2></div></div>
+        <p className="muted">Sign in with an authorized staff account to access the FeedbackTrace workspace.</p>
+        {error && <div className="alert error">{error}</div>}
+        <label>Email<input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+        <button className="primary full" disabled={loading}>{loading ? 'Signing in…' : 'Sign in to FeedbackTrace'}</button>
+        <small className="muted">Create the first staff account with the documented seed command.</small>
+      </form>
+    </main>;
   }
 
-  const pageTitle = page === 'ipa' ? 'Task B · IPA'
-    : page === 'batch-detail' ? 'Feedback batch detail'
-    : page[0].toUpperCase() + page.slice(1);
+  const pageTitle = page === 'overview' ? 'Dashboard'
+    : page === 'batches' ? 'Kotak Masukan'
+    : page === 'findings' ? 'Analisis Feedback'
+    : page === 'ipa' ? 'Prioritas Layanan'
+    : 'Detail Kotak Masukan';
+
+  const sentimentTotals = findings.reduce((totals, finding) => {
+    Object.entries(finding.sentimentDistribution ?? {}).forEach(([label, count]) => {
+      const key = label.toLowerCase();
+      if (key.includes('positive') || key.includes('positif')) totals.positive += count;
+      else if (key.includes('neutral') || key.includes('netral')) totals.neutral += count;
+      else if (key.includes('negative') || key.includes('negatif')) totals.negative += count;
+    });
+    return totals;
+  }, { positive: 0, neutral: 0, negative: 0 });
+  const sentimentTotal = sentimentTotals.positive + sentimentTotals.neutral + sentimentTotals.negative;
+  const positiveEnd = sentimentTotal ? sentimentTotals.positive / sentimentTotal * 100 : 0;
+  const neutralEnd = sentimentTotal ? positiveEnd + sentimentTotals.neutral / sentimentTotal * 100 : 0;
+  const sentimentBackground = sentimentTotal
+    ? `conic-gradient(#1689eb 0% ${positiveEnd}%, #aebdce ${positiveEnd}% ${neutralEnd}%, #f59b21 ${neutralEnd}% 100%)`
+    : 'conic-gradient(#d9e5f2 0% 100%)';
+  const aspectCounts = Array.from(findings.reduce((counts, finding) => {
+    const label = finding.aspectCode.replaceAll('_', ' ');
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+    return counts;
+  }, new Map<string, number>()).entries()).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const maxAspectCount = Math.max(1, ...aspectCounts.map(([, count]) => count));
 
   return <div className="app-shell">
     <aside className="sidebar">
-      <a className="brand" href="#"><span className="brand-mark">F</span><span><b>FeedbackTrace</b><small>INSIGHT & DECISION SUPPORT</small></span></a>
-      <p className="nav-label">WORKSPACE</p>
+      <a className="brand" href="#" onClick={(event) => { event.preventDefault(); setPage('overview'); }}>
+        <span className="brand-mark"><BrandGlyph /></span>
+        <span><b>Feedback<span>Trace</span></b><small>STUDENT FEEDBACK INTELLIGENCE</small></span>
+      </a>
+      <p className="nav-label">MENU UTAMA</p>
       {(['overview', 'batches', 'findings', 'ipa'] as const).map((item) =>
         <button key={item} className={'nav-item ' + (page === item || (item === 'batches' && page === 'batch-detail') ? 'active' : '')}
           onClick={() => { setPage(item); setSelectedFinding(null); setSelectedBatch(null); }}>
-          {({ overview: 'Overview', batches: 'Feedback batches', findings: 'Finding review', ipa: 'Task B · IPA' } as const)[item]}
+          {({ overview: 'Dashboard', batches: 'Kotak Masukan', findings: 'Analisis Feedback', ipa: 'Prioritas Layanan' } as const)[item]}
         </button>)}
+      <div className="sidebar-note"><span className="sidebar-note-dot" /><div><b>FeedbackTrace AI</b><small>Evidence-led campus improvement</small></div></div>
       <div className="sidebar-bottom"><div><b>{user.name}</b><small>{user.role}</small></div><button className="quiet" onClick={logout}>Sign out</button></div>
     </aside>
     <main className="main">
-      <header className="topbar"><div><span>Workspace</span><b>/</b>{pageTitle}</div><span className="user-label">{user.email}</span></header>
+      <header className="topbar">
+        <div className="breadcrumbs"><span>FeedbackTrace</span><b>/</b><strong>{pageTitle}</strong></div>
+        <div className="topbar-user"><span className="user-avatar">{user.name.slice(0, 1).toUpperCase()}</span><span className="user-label">{user.email}</span></div>
+      </header>
       <section className="content">
         {message && <div className="alert success">{message}</div>}
         {error && <div className="alert error">{error}</div>}
         {page === 'overview' && <>
-          <div className="page-heading"><div><p className="eyebrow">STUDENT FEEDBACK INTELLIGENCE</p><h1>Overview</h1><p className="muted">Operational summary from saved Task A feedback records.</p></div><button className="primary" onClick={() => setPage('batches')}>Import feedback</button></div>
-          <div className="stat-grid">
-            <Stat label="Feedback batches" value={stats.batches} />
-            <Stat label="Feedback records" value={stats.feedbackRecords} />
+          <section className="welcome-banner">
+            <div className="welcome-copy">
+              <p className="eyebrow">STUDENT FEEDBACK INTELLIGENCE</p>
+              <h1>Are student voices turning into meaningful improvements?</h1>
+              <p>FeedbackTrace transforms student input into structured insight and evidence-backed recommendations for better campus services.</p>
+              <button className="primary" onClick={() => setPage('batches')}>Import student feedback <span aria-hidden="true">→</span></button>
+            </div>
+            <div className="welcome-visual" aria-hidden="true"><div className="welcome-orbit orbit-one" /><div className="welcome-orbit orbit-two" /><div className="welcome-bubble"><span /><span /><span /></div><div className="welcome-spark">✦</div></div>
+          </section>
+
+          <div className="overview-section-heading"><div><p className="eyebrow">WORKSPACE SNAPSHOT</p><h2>Feedback at a glance</h2></div><span className="live-indicator">Live workspace data</span></div>
+          <div className="stat-grid overview-stats">
+            <Stat label="Total batches" value={stats.batches} />
+            <Stat label="Total feedback" value={stats.feedbackRecords} />
             <Stat label="Consolidated findings" value={stats.findings} />
             <Stat label="Awaiting staff review" value={stats.pendingReview} />
           </div>
-          <Panel title="Latest batches"><BatchTable batches={batches.slice(0, 6)} onSelect={openBatch} /></Panel>
-          <Panel title="Recent findings"><FindingTable findings={findings.slice(0, 6)} onSelect={openFinding} /></Panel>
+
+          <div className="analytics-grid">
+            <section className="analytics-card">
+              <header><div><p className="eyebrow">SENTIMENT OVERVIEW</p><h2>Student sentiment</h2></div><span className="chart-context">Loaded findings</span></header>
+              <div className="sentiment-layout">
+                <div className="donut-chart" style={{ background: sentimentBackground }}><div className="donut-hole"><strong>{sentimentTotal.toLocaleString()}</strong><span>mentions</span></div></div>
+                <div className="sentiment-legend">
+                  <div><i className="legend-dot positive" /><span>Positive</span><b>{sentimentTotals.positive.toLocaleString()}</b></div>
+                  <div><i className="legend-dot neutral" /><span>Neutral</span><b>{sentimentTotals.neutral.toLocaleString()}</b></div>
+                  <div><i className="legend-dot negative" /><span>Negative</span><b>{sentimentTotals.negative.toLocaleString()}</b></div>
+                </div>
+              </div>
+              <p className="chart-footnote">Aggregated from the findings currently loaded in this workspace, not the entire feedback archive.</p>
+            </section>
+            <section className="analytics-card">
+              <header><div><p className="eyebrow">SERVICE THEMES</p><h2>Most represented aspects</h2></div><span className="chart-context">Current page</span></header>
+              {aspectCounts.length ? <div className="aspect-chart">{aspectCounts.map(([label, count]) =>
+                <div className="aspect-bar-row" key={label}>
+                  <span title={label}>{label}</span><div className="aspect-track"><div className="aspect-bar" style={{ width: (count / maxAspectCount * 100) + '%' }} /></div><b>{count}</b>
+                </div>)}</div> : <p className="empty-chart">No service aspects are available yet. Import feedback to start building insights.</p>}
+              <p className="chart-footnote">Counts show findings on the currently loaded page.</p>
+            </section>
+          </div>
+
+          <div className="overview-section-heading workflow-heading"><div><p className="eyebrow">FROM FEEDBACK TO ACTION</p><h2>How FeedbackTrace works</h2></div></div>
+          <div className="workflow-grid">
+            <button className="workflow-card" onClick={() => setPage('batches')}>
+              <span className="workflow-number">01</span><span className="workflow-icon speech-icon">•••</span>
+              <b>Analyze feedback</b><p>AI identifies service aspects, sentiment, and the reasons behind student feedback.</p>
+              <span className="workflow-task task-a">Task A · Student Feedback Intelligence</span>
+            </button>
+            <button className="workflow-card" onClick={() => setPage('findings')}>
+              <span className="workflow-number">02</span><span className="workflow-icon chart-icon">↗</span>
+              <b>Review and prioritize issues</b><p>Staff validate evidence-backed findings and identify the issues that need attention.</p>
+              <span className="workflow-task task-a">Task A · Human validation</span>
+            </button>
+            <button className="workflow-card" onClick={() => setPage('ipa')}>
+              <span className="workflow-number">03</span><span className="workflow-icon idea-icon">✦</span>
+              <b>Turn insight into action</b><p>Service-quality analysis helps translate findings into improvement priorities.</p>
+              <span className="workflow-task task-b">Task B · Decision Intelligence</span>
+            </button>
+          </div>
+
+          <section className="value-strip">
+            <h2>Why FeedbackTrace?</h2>
+            <div><b>Understand student voices</b><span>Structured feedback insight</span></div>
+            <div><b>Preserve original evidence</b><span>Traceable source comments</span></div>
+            <div><b>Set service priorities</b><span>Focus on important issues</span></div>
+            <div><b>Support better decisions</b><span>Clearer improvement direction</span></div>
+          </section>
+
+          <Panel title="Latest feedback batches"><BatchTable batches={batches.slice(0, 6)} onSelect={openBatch} /></Panel>
+          <Panel title="Recent consolidated findings"><FindingTable findings={findings.slice(0, 6)} onSelect={openFinding} /></Panel>
         </>}
         {page === 'batches' && <>
           <div className="page-heading"><div><p className="eyebrow">TASK A · INPUT & PROCESSING</p><h1>Feedback batches</h1><p className="muted">Upload a CSV and queue NLP analysis in the background.</p></div></div>
