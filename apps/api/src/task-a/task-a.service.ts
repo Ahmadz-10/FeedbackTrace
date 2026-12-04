@@ -1,21 +1,13 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
-import { parse } from 'csv-parse/sync';
+import { parseFeedbackCsv } from './csv-import.js';
 import { randomUUID } from 'node:crypto';
 import { Prisma } from '@feedbacktrace/database';
 import { PrismaService } from '../database/prisma.service.js';
 import { TaskAAnalysisService, type AnalyzedMention } from './task-a-analysis.service.js';
 import type { ImportBatchDto, ReviewFindingDto } from './task-a.dto.js';
 import { ASPECT_BY_CODE, TASK_A_PIPELINE_VERSION, TASK_A_PROMPT_VERSION } from './task-a.constants.js';
-
-interface CsvRow {
-  feedback_id?: string;
-  question_id?: string;
-  comment_text?: string;
-  submitted_at?: string;
-  language_hint?: string;
-}
 
 @Injectable()
 export class TaskAService {
@@ -26,49 +18,12 @@ export class TaskAService {
   ) {}
 
   async importCsv(buffer: Buffer, filename: string, body: ImportBatchDto, userId: number) {
-    let rows: CsvRow[];
+    let records;
     try {
-      rows = parse(buffer, {
-        bom: true,
-        columns: (header: string[]) => {
-          const names = header.map((name) => name.trim().toLowerCase());
-          const required = ['feedback_id', 'question_id', 'comment_text'];
-          if (new Set(names).size !== names.length) throw new Error('CSV headers must be unique.');
-          if (required.some((name) => !names.includes(name))) throw new Error('Missing one or more required CSV headers.');
-          return names;
-        },
-        skip_empty_lines: true,
-      }) as CsvRow[];
-    } catch {
-      throw new BadRequestException('The uploaded CSV could not be parsed.');
+      records = parseFeedbackCsv(buffer);
+    } catch (error) {
+      throw new BadRequestException(error instanceof Error ? error.message : 'The uploaded CSV is invalid.');
     }
-    if (!rows.length) throw new BadRequestException('The CSV has no feedback records.');
-    if (rows.length > 5000) throw new BadRequestException('A batch may contain at most 5,000 feedback records.');
-
-    const seen = new Set<string>();
-    const records = rows.map((row, index) => {
-      const feedbackId = String(row.feedback_id ?? '').trim();
-      const questionId = String(row.question_id ?? '').trim();
-      const commentText = String(row.comment_text ?? '');
-      if (!feedbackId || !questionId) throw new BadRequestException('CSV row ' + (index + 2) + ' requires feedback_id and question_id.');
-      if (seen.has(feedbackId)) throw new BadRequestException('Duplicate feedback_id: ' + feedbackId);
-      if (feedbackId.length > 100 || questionId.length > 100 || commentText.length > 20000) {
-        throw new BadRequestException('CSV row ' + (index + 2) + ' exceeds a field length limit.');
-      }
-      seen.add(feedbackId);
-      let submittedAt: Date | undefined;
-      if (row.submitted_at) {
-        submittedAt = new Date(row.submitted_at);
-        if (Number.isNaN(submittedAt.getTime())) throw new BadRequestException('Invalid submitted_at in CSV row ' + (index + 2) + '.');
-      }
-      return {
-        feedbackId,
-        questionId,
-        commentText,
-        languageHint: row.language_hint?.slice(0, 20) || null,
-        submittedAt,
-      };
-    });
 
     const allowProposedAspects = body.allowProposedAspects === true || String(body.allowProposedAspects) === 'true';
     const maxAspectsPerFeedback = Math.min(10, Math.max(1, body.maxAspectsPerFeedback ?? 5));
