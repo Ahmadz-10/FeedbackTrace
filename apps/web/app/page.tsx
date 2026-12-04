@@ -232,6 +232,33 @@ export default function HomePage() {
     } finally { setLoading(false); }
   }
 
+  async function deleteBatch(batch: Batch) {
+    const confirmed = window.confirm(
+      'Permanently delete batch ' + batch.batchCode + '? This also removes its imported feedback records, analysis results, evidence, and findings. This cannot be undone.',
+    );
+    if (!confirmed) return;
+
+    setLoading(true); setError(''); setMessage('');
+    try {
+      const result = await api<{ deletedRecords: number; deletedFindings: number }>(
+        '/api/v1/task-a/batches/' + batch.id,
+        { method: 'DELETE' },
+      );
+      if (selectedBatch?.id === batch.id) {
+        setSelectedBatch(null);
+        setPage('batches');
+      }
+      setMessage(
+        'Deleted batch ' + batch.batchCode + ', including ' +
+        result.deletedRecords + ' feedback records and ' +
+        result.deletedFindings + ' findings.',
+      );
+      await loadWorkspace({ batchPage: 1 });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to delete batch.');
+    } finally { setLoading(false); }
+  }
+
   async function calculateIpa(event: FormEvent) {
     event.preventDefault(); setLoading(true); setError('');
     try {
@@ -390,7 +417,7 @@ export default function HomePage() {
             <div><b>Support better decisions</b><span>Clearer improvement direction</span></div>
           </section>
 
-          <Panel title="Latest feedback batches"><BatchTable batches={batches.slice(0, 6)} onSelect={openBatch} /></Panel>
+          <Panel title="Latest feedback batches"><BatchTable batches={batches.slice(0, 6)} onSelect={openBatch} onDelete={deleteBatch} /></Panel>
           <Panel title="Recent consolidated findings"><FindingTable findings={findings.slice(0, 6)} onSelect={openFinding} /></Panel>
         </>}
         {page === 'batches' && <>
@@ -409,7 +436,7 @@ export default function HomePage() {
               <label>Status<select value={batchStatus} onChange={(e) => setBatchStatus(e.target.value)}><option value="">All statuses</option><option value="queueing">Queueing</option><option value="pending">Pending</option><option value="processing">Processing</option><option value="completed">Completed</option><option value="partially_completed">Partial</option><option value="failed">Failed</option></select></label>
               <button className="primary" disabled={loading} onClick={() => void loadWorkspace({ batchPage: 1 })}>Apply filters</button>
             </div>
-            <BatchTable batches={batches} onSelect={openBatch} />
+            <BatchTable batches={batches} onSelect={openBatch} onDelete={deleteBatch} />
             <Pagination page={batchPage} totalPages={batchTotalPages} total={batchTotal} onChange={(next) => void loadWorkspace({ batchPage: next })} />
           </Panel>
         </>}
@@ -418,6 +445,7 @@ export default function HomePage() {
             <div><p className="eyebrow">TASK A · {selectedBatch.batchCode}</p><h1>{selectedBatch.title || selectedBatch.batchCode}</h1><p className="muted">Batch status: {selectedBatch.status}</p></div>
             <div className="actions">
               {['failed', 'partially_completed'].includes(selectedBatch.status) && <button className="primary" disabled={loading} onClick={() => retryBatch(selectedBatch.id)}>Retry analysis</button>}
+              {!['queueing', 'pending', 'processing'].includes(selectedBatch.status) && <button className="danger" disabled={loading} onClick={() => void deleteBatch(selectedBatch)}>Delete batch</button>}
               <button onClick={() => { setSelectedBatch(null); setPage('batches'); }}>Back to batches</button>
             </div>
           </div>
