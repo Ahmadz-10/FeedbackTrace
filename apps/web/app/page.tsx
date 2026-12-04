@@ -333,7 +333,7 @@ export default function HomePage() {
     : page === 'batches' ? t('feedbackBatches')
     : page === 'findings' ? t('feedbackAnalysis')
     : page === 'ipa' ? t('servicePriorities')
-    : language === 'id' ? 'Detail Kumpulan Masukan' : 'Batch details';
+    : t('batchDetails');
 
   const sentimentTotals = findings.reduce((totals, finding) => {
     Object.entries(finding.sentimentDistribution ?? {}).forEach(([label, count]) => {
@@ -370,7 +370,7 @@ export default function HomePage() {
           {({ overview: t('dashboard'), batches: t('feedbackBatches'), findings: t('feedbackAnalysis'), ipa: t('servicePriorities') } as const)[item]}
         </button>)}
       <div className="sidebar-note"><span className="sidebar-note-dot" /><div><b>FeedbackTrace AI</b><small>{t('evidenceLedImprovement')}</small></div></div>
-      <div className="sidebar-bottom"><div><b>{user.name}</b><small>{user.role}</small></div><button className="quiet" onClick={logout}>{t('signOut')}</button></div>
+      <div className="sidebar-bottom"><div><b>{user.name}</b><small>{translateToken(user.role, language)}</small></div><button className="quiet" onClick={logout}>{t('signOut')}</button></div>
     </aside>
     <main className="main">
       <header className="topbar">
@@ -456,7 +456,7 @@ export default function HomePage() {
           <div className="page-heading"><div><p className="eyebrow">{t('taskAInputProcessing')}</p><h1>{t('feedbackBatches')}</h1><p className="muted">{t('uploadQueueDescription')}</p></div></div>
           <Panel title={t('importFeedbackCsv')}>
             <form className="import-form" onSubmit={importBatch}>
-              <label>{t('batchTitle')}<input value={batchTitle} onChange={(e) => setBatchTitle(e.target.value)} placeholder="Student services · November 2026" /></label>
+              <label>{t('batchTitle')}<input value={batchTitle} onChange={(e) => setBatchTitle(e.target.value)} placeholder={t('batchTitlePlaceholder')} /></label>
               <label>{t('csvFile')}<input type="file" accept=".csv,text/csv" onChange={(e) => setCsv(e.target.files?.[0] ?? null)} required /></label>
               <p className="muted">{t('csvRequiredNote')}</p>
               <button className="primary" disabled={loading || !csv}>{loading ? t('importing') : t('importAndQueue')}</button>
