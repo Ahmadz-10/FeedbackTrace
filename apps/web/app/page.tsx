@@ -14,7 +14,7 @@ type Mention = {
   reasonCategory: string; reasonType: string; reasonDescription: string | null; evidence: Evidence[];
 };
 type FeedbackRecord = {
-  id: number; feedbackId: string; questionId: string; commentText: string;
+  id: number; feedbackId: string; feedbackIdGenerated: boolean; questionId: string | null; commentText: string;
   submittedAt: string | null; qualityFlags: string[] | null;
   analysis: { status: string; qualityFlags: string[] | null; modelId: string | null; errorMessage: string | null; aspectMentions: Mention[] } | null;
 };
@@ -426,7 +426,7 @@ export default function HomePage() {
             <form className="import-form" onSubmit={importBatch}>
               <label>Batch title<input value={batchTitle} onChange={(e) => setBatchTitle(e.target.value)} placeholder="Student services · November 2026" /></label>
               <label>CSV file<input type="file" accept=".csv,text/csv" onChange={(e) => setCsv(e.target.files?.[0] ?? null)} required /></label>
-              <p className="muted">Required columns: feedback_id, question_id, comment_text. Optional: submitted_at, language_hint. Maximum 10 MB and 5,000 rows.</p>
+              <p className="muted">Required: comment_text. Optional: feedback_id, question_id, submitted_at, language_hint. Missing feedback IDs are generated automatically; missing question IDs are marked unavailable. Maximum 10 MB and 5,000 rows.</p>
               <button className="primary" disabled={loading || !csv}>{loading ? 'Importing…' : 'Import and queue analysis'}</button>
             </form>
           </Panel>
@@ -463,7 +463,7 @@ export default function HomePage() {
           </div>
           <Panel title="Original feedback and analysis evidence">
             {selectedBatch.records.map((record) => <article className="feedback-detail" key={record.id}>
-              <div className="evidence-heading"><b>{record.feedbackId}</b><span>{record.questionId}</span><span className={'status ' + (record.analysis?.status ?? 'pending')}>{record.analysis?.status ?? 'pending'}</span></div>
+              <div className="evidence-heading"><b>{record.feedbackId}{record.feedbackIdGenerated ? ' · generated' : ''}</b><span>{record.questionId ?? 'Question not supplied'}</span><span className={'status ' + (record.analysis?.status ?? 'pending')}>{record.analysis?.status ?? 'pending'}</span></div>
               <p className="source-comment">{record.commentText || '[Empty comment]'}</p>
               {record.analysis?.errorMessage && <p className="muted">{record.analysis.errorMessage}</p>}
               {record.analysis?.aspectMentions.map((mention, index) => <div className="mention-detail" key={record.id + '-' + index}>
