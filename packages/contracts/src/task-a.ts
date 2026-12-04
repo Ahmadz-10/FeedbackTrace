@@ -6,9 +6,14 @@ export const reasonTypeSchema = z.enum(['satisfaction_driver', 'dissatisfaction_
 export const findingTypeSchema = z.enum(['service_strength', 'service_weakness', 'mixed', 'observation']);
 export const reviewStatusSchema = z.enum(['pending_review', 'approved', 'rejected']);
 
+const optionalSourceIdentifierSchema = z.preprocess(
+  (value) => typeof value === 'string' && value.trim() === '' ? undefined : value,
+  z.string().trim().min(1).max(100).optional().nullable(),
+);
+
 export const feedbackCsvRowSchema = z.object({
-  feedback_id: z.string().trim().min(1).max(100).optional().nullable(),
-  question_id: z.string().trim().min(1).max(100).optional().nullable(),
+  feedback_id: optionalSourceIdentifierSchema,
+  question_id: optionalSourceIdentifierSchema,
   comment_text: z.string().max(20000),
   submitted_at: z.string().optional().nullable(),
   language_hint: z.string().max(20).optional().nullable(),
