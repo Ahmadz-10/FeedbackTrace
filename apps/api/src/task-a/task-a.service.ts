@@ -211,6 +211,49 @@ export class TaskAService {
     return batch;
   }
 
+  async deleteBatch(id: number) {
+    const batch = await this.prisma.feedbackBatch.findUnique({
+      where: { id },
+      include: { _count: { select: { records: true, findings: true } } },
+    });
+    if (!batch) throw new NotFoundException('Batch not found.');
+
+    if (['queueing', 'pending', 'processing'].includes(batch.status)) {
+      throw new ConflictException('An active or queued batch cannot be deleted. Wait for analysis to finish first.');
+    }
+
+    const reviewCount = await this.prisma.findingReview.count({
+      where: { finding: { batchId: id } },
+    });
+    if (reviewCount > 0) {
+      throw new ConflictException('This batch contains staff-reviewed findings and cannot be deleted.');
+    }
+
+    if (batch.aiJobId) {
+      const job = await this.queue.getJob(batch.aiJobId);
+      if (job) {
+        const state = await job.getState();
+        if (['waiting', 'active', 'delayed', 'waiting-children', 'prioritized', 'paused'].includes(state)) {
+          throw new ConflictException('The batch still has a queued or running analysis job. Wait for it to finish before deleting.');
+        }
+        try {
+          await job.remove();
+        } catch {
+          throw new ServiceUnavailableException('The batch job could not be removed from Redis. Try again.');
+        }
+      }
+    }
+
+    await this.prisma.feedbackBatch.delete({ where: { id } });
+    return {
+      batchId: id,
+      batchCode: batch.batchCode,
+      deleted: true,
+      deletedRecords: batch._count.records,
+      deletedFindings: batch._count.findings,
+    };
+  }
+
   async getBatchResults(id: number) {
     const batch = await this.prisma.feedbackBatch.findUnique({
       where: { id },
