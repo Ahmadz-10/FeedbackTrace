@@ -7,8 +7,8 @@ export const findingTypeSchema = z.enum(['service_strength', 'service_weakness',
 export const reviewStatusSchema = z.enum(['pending_review', 'approved', 'rejected']);
 
 export const feedbackCsvRowSchema = z.object({
-  feedback_id: z.string().trim().min(1).max(100),
-  question_id: z.string().trim().min(1).max(100),
+  feedback_id: z.string().trim().min(1).max(100).optional().nullable(),
+  question_id: z.string().trim().min(1).max(100).optional().nullable(),
   comment_text: z.string().max(20000),
   submitted_at: z.string().optional().nullable(),
   language_hint: z.string().max(20).optional().nullable(),
