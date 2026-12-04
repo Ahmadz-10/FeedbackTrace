@@ -118,10 +118,11 @@ export class TaskAAnalysisService {
     }
 
     if (!validation.success) {
-      throw new Error(
-        'LLM response did not match Task A schema after one correction attempt: ' +
-        validation.problems.join(', '),
-      );
+      const invalidJson = validation.problems.includes('$ (invalid_json)');
+      const prefix = invalidJson
+        ? 'LLM response was not valid JSON after one correction attempt: '
+        : 'LLM response did not match Task A schema after one correction attempt: ';
+      throw new Error(prefix + validation.problems.join(', '));
     }
     const parsedData = validation.data;
 
