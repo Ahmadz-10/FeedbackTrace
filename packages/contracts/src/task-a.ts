@@ -47,7 +47,7 @@ export type ImportBatchInput = z.infer<typeof importBatchSchema>;
 export type TaskAReviewInput = z.infer<typeof taskAReviewSchema>;
 
 export const TASK_A_SCHEMA_VERSION = '1.0';
-export const TASK_A_PROMPT_VERSION = 'extraction_v2';
+export const TASK_A_PROMPT_VERSION = 'extraction_v3';
 export const TASK_A_PIPELINE_VERSION = 'task-a-node-1.1.0';
 
 export const ASPECT_TAXONOMY = [
