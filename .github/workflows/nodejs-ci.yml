@@ -3,8 +3,10 @@ name: FeedbackTrace Node.js CI
 on:
   push:
     branches:
+      - main
       - feature/nodejs-migration
       - feature/task-a-feedback-intelligence
+      - feature/task-b-decision-intelligence
     paths:
       - "apps/**"
       - "packages/**"
