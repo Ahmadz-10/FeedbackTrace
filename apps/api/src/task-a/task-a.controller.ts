@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Param, ParseIntPipe, Post, UploadedFile, UseGuards, UseInterceptors, Req, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, ParseIntPipe, Post, UploadedFile, UseGuards, UseInterceptors, Req, Query } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Express, Request } from 'express';
 import { memoryStorage } from 'multer';
@@ -35,6 +35,7 @@ export class TaskAController {
   @Get('batches') listBatches(@Query() query: TaskABatchQueryDto) { return this.taskA.listBatches(query); }
   @Get('batches/:id') getBatch(@Param('id', ParseIntPipe) id: number) { return this.taskA.getBatch(id); }
   @Post('batches/:id/analyze') analyze(@Param('id', ParseIntPipe) id: number) { return this.taskA.enqueueBatch(id); }
+  @Delete('batches/:id') deleteBatch(@Param('id', ParseIntPipe) id: number) { return this.taskA.deleteBatch(id); }
   @Get('batches/:id/results') results(@Param('id', ParseIntPipe) id: number) { return this.taskA.getBatchResults(id); }
   @Get('batches/:id/summary') summary(@Param('id', ParseIntPipe) id: number) { return this.taskA.getBatchSummary(id); }
   @Get('findings/approved-export') approvedFindingsExport() { return this.taskA.listApprovedFindingsForTaskB(); }
