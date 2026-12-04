@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { parse } from 'csv-parse/sync';
 import { TASK_A_CSV_MAX_BYTES } from './csv-upload.js';
 
 export interface FeedbackCsvRecord {
   feedbackId: string;
-  questionId: string;
+  feedbackIdGenerated: boolean;
+  questionId: string | null;
   commentText: string;
   languageHint: string | null;
   submittedAt?: Date;
@@ -11,6 +13,8 @@ export interface FeedbackCsvRecord {
 
 /**
  * Parse and validate the CSV at the import boundary.
+ * Comment text is the only required source column. Missing identifiers are
+ * represented explicitly: feedback IDs are generated and question IDs stay null.
  * The source comment is preserved verbatim; only metadata fields are trimmed.
  */
 export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
@@ -40,7 +44,8 @@ export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
   const headers = rows[0].map((header) => String(header ?? '').trim().toLowerCase());
   if (headers.some((header) => !header)) throw new Error('CSV headers cannot be empty.');
   if (new Set(headers).size !== headers.length) throw new Error('CSV headers must be unique.');
-  const required = ['feedback_id', 'question_id', 'comment_text'];
+
+  const required = ['comment_text'];
   const missing = required.filter((name) => !headers.includes(name));
   if (missing.length) throw new Error('Missing required CSV headers: ' + missing.join(', ') + '.');
 
@@ -52,14 +57,31 @@ export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
   const seen = new Set<string>();
   return records.map((row, rowIndex) => {
     const line = rowIndex + 2;
-    const feedbackId = String(row[index('feedback_id')] ?? '').trim();
-    const questionId = String(row[index('question_id')] ?? '').trim();
-    const commentText = String(row[index('comment_text')] ?? '');
-    if (!feedbackId || !questionId) {
-      throw new Error('CSV row ' + line + ' requires feedback_id and question_id.');
+    const suppliedFeedbackId = index('feedback_id') >= 0
+      ? String(row[index('feedback_id')] ?? '').trim()
+      : '';
+    const feedbackIdGenerated = !suppliedFeedbackId;
+    let feedbackId = suppliedFeedbackId;
+    if (feedbackIdGenerated) {
+      do {
+        feedbackId = 'AUTO-' + randomUUID().toUpperCase();
+      } while (seen.has(feedbackId));
     }
-    if (seen.has(feedbackId)) throw new Error('Duplicate feedback_id in CSV row ' + line + '.');
-    if (feedbackId.length > 100 || questionId.length > 100 || commentText.length > 20000) {
+
+    const rawQuestionId = index('question_id') >= 0
+      ? String(row[index('question_id')] ?? '').trim()
+      : '';
+    const questionId = rawQuestionId || null;
+    const commentText = String(row[index('comment_text')] ?? '');
+
+    if (seen.has(feedbackId)) {
+      throw new Error('Duplicate feedback_id in CSV row ' + line + '.');
+    }
+    if (
+      feedbackId.length > 100 ||
+      (questionId !== null && questionId.length > 100) ||
+      commentText.length > 20000
+    ) {
       throw new Error('CSV row ' + line + ' exceeds a field length limit.');
     }
     seen.add(feedbackId);
@@ -76,6 +98,7 @@ export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
     const rawLanguage = index('language_hint') >= 0 ? String(row[index('language_hint')] ?? '').trim() : '';
     return {
       feedbackId,
+      feedbackIdGenerated,
       questionId,
       commentText,
       languageHint: rawLanguage ? rawLanguage.slice(0, 20) : null,
