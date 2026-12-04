@@ -86,7 +86,6 @@ export default function HomePage() {
 
   function changeLanguage(nextLanguage: Language) {
     setLanguage(nextLanguage);
-    window.localStorage.setItem('feedbacktrace-language', nextLanguage);
   }
 
   async function loadWorkspace(options: { batchPage?: number; findingPage?: number } = {}) {
@@ -115,10 +114,6 @@ export default function HomePage() {
     setOverviewStats(summary);
   }
 
-  useEffect(() => {
-    const storedLanguage = window.localStorage.getItem('feedbacktrace-language');
-    if (storedLanguage === 'en' || storedLanguage === 'id') setLanguage(storedLanguage);
-  }, []);
 
   useEffect(() => {
     document.documentElement.lang = language;
@@ -292,7 +287,6 @@ export default function HomePage() {
     return <main className="login-shell">
       <section className="login-intro">
         <div className="login-brand"><span className="brand-mark"><BrandGlyph /></span><span>Feedback<strong>Trace</strong></span></div>
-        <LanguageSwitcher language={language} onChange={changeLanguage} />
         <p className="eyebrow">{t('fromStudentVoices')}</p>
         <h1>{t('loginSlogan')}</h1>
         <p>{t('loginDescription')}</p>
@@ -314,13 +308,13 @@ export default function HomePage() {
     </main>;
   }
 
-  const pageTitle = page === 'overview' ? t('dashboard')
-    : page === 'batches' ? t('feedbackBatches')
-    : page === 'findings' ? t('feedbackAnalysis')
-    : page === 'service-priorities' ? tb('Service Priorities', 'Prioritas Layanan')
-    : page === 'documents' ? tb('University Documents', 'Dokumen Universitas')
-    : page === 'recommendations' ? tb('Recommendations', 'Rekomendasi')
-    : t('batchDetails');
+  const pageTitle = page === 'overview' ? 'Dashboard Overview'
+    : page === 'batches' ? 'Feedback Batches'
+    : page === 'findings' ? 'Findings & Evidence'
+    : page === 'service-priorities' ? 'Service Priorities'
+    : page === 'documents' ? 'University Documents'
+    : page === 'recommendations' ? 'Recommendations'
+    : 'Batch Details';
 
   const sentimentTotals = findings.reduce((totals, finding) => {
     Object.entries(finding.sentimentDistribution ?? {}).forEach(([label, count]) => {
@@ -354,9 +348,8 @@ export default function HomePage() {
       {(['overview', 'batches', 'findings'] as const).map((item) =>
         <button key={item} className={'nav-item ' + (page === item || (item === 'batches' && page === 'batch-detail') ? 'active' : '')}
           onClick={() => { setPage(item); setSelectedFinding(null); setSelectedBatch(null); }}>
-          {({ overview: t('dashboard'), batches: t('feedbackBatches'), findings: t('feedbackAnalysis') } as const)[item]}
+          {({ overview: 'Dashboard Overview', batches: 'Feedback Batches', findings: 'Findings & Evidence' } as const)[item]}
         </button>)}
-      <p className="nav-label taskb-nav-label">{tb('Task B · Decision Intelligence', 'Task B · Intelijen Kualitas Layanan')}</p>
       {(['service-priorities', 'documents', 'recommendations'] as const).map((item) =>
         <button key={item} className={'nav-item ' + (page === item ? 'active' : '')}
           onClick={() => { setPage(item); setSelectedFinding(null); setSelectedBatch(null); }}>
@@ -545,7 +538,7 @@ export default function HomePage() {
         </>}
         {page === 'service-priorities' && <>
           <div className="page-heading taskb-page-heading">
-            <div><p className="eyebrow">TASK B · {tb('SERVICE QUALITY DECISION INTELLIGENCE', 'INTELIJEN KEPUTUSAN KUALITAS LAYANAN')}</p><h1>{tb('Service Priorities', 'Prioritas Layanan')}</h1><p className="muted">{tb('An illustrative view of service attributes, importance, performance, and IPA priority quadrants.', 'Tampilan ilustratif atribut layanan, tingkat kepentingan, kinerja, dan kuadran prioritas IPA.')}</p></div>
+            <div><p className="eyebrow">TASK B · {tb('SERVICE QUALITY DECISION INTELLIGENCE', 'INTELIJEN KEPUTUSAN KUALITAS LAYANAN')}</p><h1>Service Priorities</h1><p className="muted">{tb('An illustrative view of service attributes, importance, performance, and IPA priority quadrants.', 'Tampilan ilustratif atribut layanan, tingkat kepentingan, kinerja, dan kuadran prioritas IPA.')}</p></div>
             <span className="taskb-preview-chip">{tb('Design preview', 'Pratinjau desain')}</span>
           </div>
           <div className="taskb-preview-banner">
@@ -559,7 +552,7 @@ export default function HomePage() {
             <article className="stat-card"><span>{tb('Sample rating scale', 'Skala penilaian contoh')}</span><strong>1–5</strong></article>
           </div>
           <div className="taskb-ipa-grid">
-            <Panel title={tb('Importance–Performance Analysis matrix', 'Matriks Importance–Performance Analysis')}>
+            <Panel title="Importance–Performance Analysis Matrix">
               <div className="taskb-matrix">
                 <div className="taskb-quadrant taskb-concentrate"><div><small>QUADRANT I</small><b>{tb('Concentrate Here', 'Prioritas utama')}</b><p>{tb('High importance · Low performance', 'Kepentingan tinggi · Kinerja rendah')}</p></div><div className="taskb-points"><span>Service speed</span><span>Information clarity</span></div></div>
                 <div className="taskb-quadrant taskb-keep"><div><small>QUADRANT II</small><b>{tb('Keep Up the Good Work', 'Pertahankan kinerja')}</b><p>{tb('High importance · High performance', 'Kepentingan tinggi · Kinerja tinggi')}</p></div><div className="taskb-points"><span>Staff friendliness</span></div></div>
@@ -568,7 +561,7 @@ export default function HomePage() {
               </div>
               <p className="taskb-footnote">{tb('Illustrative placements only. The final quadrant reference lines (for example, grand means or scale midpoint) still need to be selected and documented.', 'Penempatan hanya ilustratif. Garis referensi kuadran final (misalnya grand mean atau titik tengah skala) masih perlu ditentukan dan didokumentasikan.')}</p>
             </Panel>
-            <Panel title={tb('Attribute scores and gaps', 'Skor atribut dan kesenjangan')}>
+            <Panel title="Attribute Scores and Gaps">
               <div className="table-wrap taskb-table-wrap"><table>
                 <thead><tr><th>{tb('Service aspect', 'Aspek layanan')}</th><th>{tb('Importance', 'Kepentingan')}</th><th>{tb('Performance', 'Kinerja')}</th><th>{tb('Gap (P − I)', 'Gap (K − Kp)')}</th><th>{tb('Priority', 'Prioritas')}</th></tr></thead>
                 <tbody>
@@ -580,7 +573,7 @@ export default function HomePage() {
               <p className="taskb-footnote">{tb('Gap is shown as performance minus importance. The example values are taken from the project brief, not a live survey.', 'Gap ditampilkan sebagai kinerja dikurangi kepentingan. Nilai contoh diambil dari ringkasan proyek, bukan survei aktif.')}</p>
             </Panel>
           </div>
-          <Panel title={tb('Task A approved-findings input gate', 'Gerbang input temuan Task A yang disetujui')}>
+          <Panel title="Task A Approved Findings Input Gate">
             <div className="taskb-gate-grid">
               <div className="taskb-gate-item"><span className="status approved">{tb('Approved example', 'Contoh disetujui')}</span><b>F-001 · Long processing time</b><small>{tb('Service speed · FB-001, FB-002', 'Kecepatan layanan · FB-001, FB-002')}</small></div>
               <div className="taskb-gate-item"><span className="status pending">{tb('Pending example', 'Contoh menunggu')}</span><b>F-002 · Lack of status updates</b><small>{tb('Not eligible for official recommendation generation until approved.', 'Belum dapat digunakan untuk rekomendasi resmi sebelum disetujui.')}</small></div>
@@ -589,7 +582,7 @@ export default function HomePage() {
         </>}
         {page === 'documents' && <>
           <div className="page-heading taskb-page-heading">
-            <div><p className="eyebrow">TASK B · {tb('DOCUMENT KNOWLEDGE BASE', 'BASIS PENGETAHUAN DOKUMEN')}</p><h1>{tb('University Documents', 'Dokumen Universitas')}</h1><p className="muted">{tb('A document library and retrieval-trace layout for institutional policies, SOPs, and service standards.', 'Tata letak pustaka dokumen dan jejak penelusuran untuk kebijakan, SOP, dan standar layanan institusi.')}</p></div>
+            <div><p className="eyebrow">TASK B · {tb('DOCUMENT KNOWLEDGE BASE', 'BASIS PENGETAHUAN DOKUMEN')}</p><h1>University Documents</h1><p className="muted">{tb('A document library and retrieval-trace layout for institutional policies, SOPs, and service standards.', 'Tata letak pustaka dokumen dan jejak penelusuran untuk kebijakan, SOP, dan standar layanan institusi.')}</p></div>
             <span className="taskb-preview-chip">{tb('Design preview', 'Pratinjau desain')}</span>
           </div>
           <div className="taskb-preview-banner">
@@ -597,7 +590,7 @@ export default function HomePage() {
             <div><b>{tb('Visual design only — document ingestion and retrieval are not connected.', 'Desain visual saja — pemasukan dan penelusuran dokumen belum terhubung.')}</b><p>{tb('The document and passage below are fictional examples from the project brief. They are not verified university regulations.', 'Dokumen dan kutipan di bawah merupakan contoh fiktif dari ringkasan proyek. Keduanya bukan peraturan universitas yang telah diverifikasi.')}</p></div>
           </div>
           <div className="taskb-doc-layout">
-            <Panel title={tb('Document library', 'Pustaka dokumen')}>
+            <Panel title="Document Library">
               <div className="taskb-document-card">
                 <div className="taskb-document-icon">PDF</div>
                 <div className="taskb-document-copy"><b>SOP-AKD-02</b><span>{tb('Academic administration service procedure · Section 4.2', 'Prosedur layanan administrasi akademik · Bagian 4.2')}</span><small>{tb('Illustrative sample · Not uploaded or indexed', 'Contoh ilustratif · Belum diunggah atau diindeks')}</small></div>
@@ -605,7 +598,7 @@ export default function HomePage() {
               </div>
               <div className="taskb-empty-state"><b>{tb('Connect institutional sources', 'Hubungkan dokumen institusi')}</b><p>{tb('Actual university documents can appear here after an authorized upload and indexing workflow is implemented.', 'Dokumen universitas yang sebenarnya dapat ditampilkan di sini setelah alur unggah dan pengindeksan resmi dibuat.')}</p><button className="primary" disabled>{tb('Upload document', 'Unggah dokumen')}</button></div>
             </Panel>
-            <Panel title={tb('Retrieval trace preview', 'Pratinjau jejak penelusuran')}>
+            <Panel title="Retrieval Trace Preview">
               <div className="taskb-retrieval-meta"><span><small>{tb('Document', 'Dokumen')}</small><b>SOP-AKD-02</b></span><span><small>{tb('Section', 'Bagian')}</small><b>4.2</b></span><span><small>{tb('Retrieval status', 'Status penelusuran')}</small><b>{tb('Not connected', 'Belum terhubung')}</b></span></div>
               <blockquote className="taskb-document-quote">“Active student letters should be processed within a maximum of two working days after all required documents have been submitted.”</blockquote>
               <p className="taskb-footnote">{tb('Fictional passage shown solely to demonstrate source presentation. Replace it with an actual authorized university document before the live demonstration.', 'Kutipan fiktif ini hanya untuk menunjukkan tampilan sumber. Ganti dengan dokumen universitas resmi yang diizinkan sebelum demonstrasi langsung.')}</p>
@@ -615,7 +608,7 @@ export default function HomePage() {
         </>}
         {page === 'recommendations' && <>
           <div className="page-heading taskb-page-heading">
-            <div><p className="eyebrow">TASK B · {tb('IMPROVEMENT PROPOSALS', 'USULAN PERBAIKAN')}</p><h1>{tb('Recommendations', 'Rekomendasi')}</h1><p className="muted">{tb('Evidence-grounded improvement proposals with source links and staff-review controls.', 'Usulan perbaikan berbasis bukti dengan tautan sumber dan kontrol peninjauan staf.')}</p></div>
+            <div><p className="eyebrow">TASK B · {tb('IMPROVEMENT PROPOSALS', 'USULAN PERBAIKAN')}</p><h1>Recommendations</h1><p className="muted">{tb('Evidence-grounded improvement proposals with source links and staff-review controls.', 'Usulan perbaikan berbasis bukti dengan tautan sumber dan kontrol peninjauan staf.')}</p></div>
             <span className="taskb-preview-chip">{tb('Design preview', 'Pratinjau desain')}</span>
           </div>
           <div className="taskb-preview-banner">
@@ -623,17 +616,17 @@ export default function HomePage() {
             <div><b>{tb('Visual design only — recommendation generation and review are not connected.', 'Desain visual saja — pembuatan dan peninjauan rekomendasi belum terhubung.')}</b><p>{tb('This is an illustrative draft. The actual workflow must use approved Task A findings, calculated IPA results, and retrieved passages from authorized university documents.', 'Ini adalah draf ilustratif. Alur sebenarnya harus menggunakan temuan Task A yang disetujui, hasil IPA yang dihitung, dan kutipan dari dokumen universitas yang diizinkan.')}</p></div>
           </div>
           <div className="taskb-recommendation-layout">
-            <Panel title={tb('Draft improvement recommendation', 'Draf rekomendasi perbaikan')}>
+            <Panel title="Draft Improvement Recommendation">
               <div className="taskb-recommendation-card">
                 <div className="taskb-recommendation-top"><span className="status pending">{tb('Draft', 'Draf')}</span><small>R-001 · {tb('Illustrative example', 'Contoh ilustratif')}</small></div>
-                <h2>{tb('Improve academic-letter processing transparency', 'Tingkatkan transparansi proses surat akademik')}</h2>
+                <h2>Improve Academic-Letter Processing Transparency</h2>
                 <p>{tb('Review the academic-letter processing workflow, measure processing time against the applicable service standard, clarify expected completion times, and provide students with status updates.', 'Tinjau alur pemrosesan surat akademik, ukur waktu pemrosesan berdasarkan standar layanan yang berlaku, perjelas estimasi penyelesaian, dan berikan pembaruan status kepada mahasiswa.')}</p>
-                <h3>{tb('Suggested actions', 'Tindakan yang disarankan')}</h3>
+                <h3>Suggested Actions</h3>
                 <ol><li>{tb('Map the current academic-letter request and approval steps.', 'Petakan tahapan pengajuan dan persetujuan surat akademik saat ini.')}</li><li>{tb('Measure actual processing time against the verified service standard.', 'Ukur waktu pemrosesan aktual berdasarkan standar layanan yang telah diverifikasi.')}</li><li>{tb('Publish consistent completion-time information across service channels.', 'Publikasikan informasi waktu penyelesaian yang konsisten di seluruh kanal layanan.')}</li><li>{tb('Provide a clear status-update mechanism for students.', 'Sediakan mekanisme pembaruan status yang jelas bagi mahasiswa.')}</li></ol>
               </div>
-              <div className="taskb-staff-actions"><b>{tb('Staff review controls', 'Kontrol peninjauan staf')}</b><p>{tb('These controls are shown for layout purposes and are not active.', 'Kontrol ini ditampilkan untuk kebutuhan desain dan belum aktif.')}</p><div className="actions"><button className="primary" disabled>{tb('Approve recommendation', 'Setujui rekomendasi')}</button><button className="secondary" disabled>{tb('Request revision', 'Minta revisi')}</button><button className="danger" disabled>{tb('Reject', 'Tolak')}</button></div></div>
+              <div className="taskb-staff-actions"><b>Staff Review Controls</b><p>{tb('These controls are shown for layout purposes and are not active.', 'Kontrol ini ditampilkan untuk kebutuhan desain dan belum aktif.')}</p><div className="actions"><button className="primary" disabled>{tb('Approve recommendation', 'Setujui rekomendasi')}</button><button className="secondary" disabled>{tb('Request revision', 'Minta revisi')}</button><button className="danger" disabled>{tb('Reject', 'Tolak')}</button></div></div>
             </Panel>
-            <Panel title={tb('Evidence and decision trace', 'Bukti dan jejak keputusan')}>
+            <Panel title="Evidence and Decision Trace">
               <div className="taskb-trace-item"><small>{tb('Approved Task A finding', 'Temuan Task A yang disetujui')}</small><b>F-001 · Long processing time</b><span>FB-001 · FB-002</span></div>
               <div className="taskb-trace-item"><small>{tb('IPA priority', 'Prioritas IPA')}</small><b>Service speed · {tb('Concentrate Here', 'Prioritas utama')}</b><span>{tb('Importance 4.8 · Performance 2.9 · Gap −1.9', 'Kepentingan 4.8 · Kinerja 2.9 · Gap −1.9')}</span></div>
               <div className="taskb-trace-item"><small>{tb('Institutional document', 'Dokumen institusi')}</small><b>SOP-AKD-02 · Section 4.2</b><span>{tb('Illustrative passage only · Source verification required', 'Hanya kutipan ilustratif · Perlu verifikasi sumber')}</span></div>
