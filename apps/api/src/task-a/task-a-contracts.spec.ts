@@ -34,13 +34,16 @@ describe('Task A shared Zod contracts', () => {
     expect(reasonCategorySchema.safeParse('invented_reason').success).toBe(false);
   });
 
-  it('validates required CSV fields and preserves intentionally blank comments', () => {
+  it('accepts optional CSV identifiers and preserves intentionally blank comments', () => {
     expect(feedbackCsvRowSchema.safeParse({
       feedback_id: 'F-1', question_id: 'Q-1', comment_text: '',
     }).success).toBe(true);
     expect(feedbackCsvRowSchema.safeParse({
       feedback_id: ' ', question_id: 'Q-1', comment_text: 'hello',
-    }).success).toBe(false);
+    }).success).toBe(true);
+    expect(feedbackCsvRowSchema.safeParse({
+      comment_text: 'comments-only dataset row',
+    }).success).toBe(true);
     expect(feedbackCsvRowSchema.safeParse({
       feedback_id: 'F-1', question_id: 'Q-1', comment_text: 'x'.repeat(20001),
     }).success).toBe(false);
