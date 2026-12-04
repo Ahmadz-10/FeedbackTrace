@@ -370,14 +370,14 @@ export default function HomePage() {
               <b>Analyze feedback</b><p>AI identifies service aspects, sentiment, and the reasons behind student feedback.</p>
               <span className="workflow-task task-a">Task A · Student Feedback Intelligence</span>
             </button>
-            <button className="workflow-card" onClick={() => setPage('findings')}>
+            <button className="workflow-card" onClick={() => setPage('ipa')}>
               <span className="workflow-number">02</span><span className="workflow-icon chart-icon">↗</span>
-              <b>Review and prioritize issues</b><p>Staff validate evidence-backed findings and identify the issues that need attention.</p>
-              <span className="workflow-task task-a">Task A · Human validation</span>
+              <b>Prioritize service issues</b><p>Importance–Performance Analysis helps identify which service aspects need attention first.</p>
+              <span className="workflow-task task-b">Task B · Service Quality Prioritization</span>
             </button>
             <button className="workflow-card" onClick={() => setPage('ipa')}>
               <span className="workflow-number">03</span><span className="workflow-icon idea-icon">✦</span>
-              <b>Turn insight into action</b><p>Service-quality analysis helps translate findings into improvement priorities.</p>
+              <b>Develop recommendations</b><p>Use validated findings and relevant service documents to guide improvement decisions.</p>
               <span className="workflow-task task-b">Task B · Decision Intelligence</span>
             </button>
           </div>
