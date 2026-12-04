@@ -167,13 +167,15 @@ describe('Task A analysis extraction', () => {
   });
 
 
-  it('rejects unexpected model fields and invalid taxonomy enums', async () => {
+  it('strips harmless model metadata but still rejects invalid taxonomy enums', async () => {
     const extraField = createService({ mentions: [{
       aspect_code: 'service_speed', sentiment: 'negative', reason_type: 'dissatisfaction_driver',
       reason_category: 'long_waiting_time', evidence_quotes: ['antrean lama'], confidence: 0.99,
     }] });
-    await expect(extraField.service.analyzeComment('antrean lama', { allowProposedAspects: false, maxAspects: 5 }))
-      .rejects.toThrow(/schema/);
+    const extraFieldResult = await extraField.service.analyzeComment('antrean lama', {
+      allowProposedAspects: false, maxAspects: 5,
+    });
+    expect(extraFieldResult.mentions).toHaveLength(1);
 
     const invalidEnum = createService({ mentions: [{
       aspect_code: 'service_speed', sentiment: 'very_negative', reason_type: 'dissatisfaction_driver',
@@ -181,6 +183,55 @@ describe('Task A analysis extraction', () => {
     }] });
     await expect(invalidEnum.service.analyzeComment('antrean lama', { allowProposedAspects: false, maxAspects: 5 }))
       .rejects.toThrow(/schema/);
+  });
+
+  it('normalizes null optional fields and a single evidence quote string', async () => {
+    const { service } = createService({ mentions: [{
+      aspect_code: 'service_speed',
+      sentiment: 'negative',
+      sentiment_strength: null,
+      reason_type: 'dissatisfaction_driver',
+      reason_category: 'long_waiting_time',
+      reason_description: null,
+      evidence_quotes: 'antrean lama',
+    }] });
+    const result = await service.analyzeComment('antrean lama', {
+      allowProposedAspects: false, maxAspects: 5,
+    });
+    expect(result.mentions[0].evidence).toHaveLength(1);
+    expect(result.mentions[0].evidence[0].status).toBe('valid');
+    expect(result.mentions[0].sentimentStrength).toBeUndefined();
+  });
+
+  it('retries once when the model returns a schema-invalid completion', async () => {
+    const valid = {
+      mentions: [{
+        aspect_code: 'service_speed',
+        sentiment: 'negative',
+        reason_type: 'dissatisfaction_driver',
+        reason_category: 'long_waiting_time',
+        evidence_quotes: ['antrean lama'],
+      }],
+    };
+    const groq = {
+      model: 'test-model',
+      completeJson: vi.fn()
+        .mockResolvedValueOnce({
+          content: JSON.stringify({ mentions: [{ ...valid.mentions[0], reason_type: 'negative' }] }),
+          modelId: 'test-model',
+        })
+        .mockResolvedValueOnce({ content: JSON.stringify(valid), modelId: 'test-model' }),
+    };
+    const service = new TaskAAnalysisService(groq as never);
+    const result = await service.analyzeComment('antrean lama', {
+      allowProposedAspects: false, maxAspects: 5,
+    });
+    expect(groq.completeJson).toHaveBeenCalledTimes(2);
+    expect(groq.completeJson.mock.calls[1][0]).toContain('failed application schema validation');
+    expect(JSON.parse(groq.completeJson.mock.calls[1][1])).toMatchObject({
+      validation_problems: [expect.stringContaining('mentions.0.reason_type')],
+    });
+    expect(result.mentions[0].reasonType).toBe('dissatisfaction_driver');
   });
 
 
@@ -198,6 +249,9 @@ describe('Task A analysis extraction', () => {
     expect(prompt).toContain('Assign sentiment independently to each aspect');
     expect(prompt).toContain('Treat negation');
     expect(prompt).toContain('Use neutral for factual statements');
+    expect(prompt).toContain('Each mention must use these exact property names');
+    expect(prompt).toContain('The "reason_type" property must be exactly one of');
+    expect(prompt).toContain('The "evidence_quotes" property must always be an array');
     expect(prompt).toContain('Use mixed only when the same aspect');
     expect(prompt).toContain('return no more than 4 mentions');
     expect(TASK_A_PROMPT_FINGERPRINT).toMatch(/^[a-f0-9]{64}$/);
