@@ -56,9 +56,10 @@ model FeedbackRecord {
   id             Int                    @id @default(autoincrement())
   batchId        Int                    @map("batch_id")
   batch          FeedbackBatch          @relation(fields: [batchId], references: [id], onDelete: Cascade)
-  feedbackId     String                 @map("feedback_id") @db.VarChar(100)
-  questionId     String                 @map("question_id") @db.VarChar(100)
-  commentText    String                 @map("comment_text") @db.Text
+  feedbackId          String                 @map("feedback_id") @db.VarChar(100)
+  feedbackIdGenerated Boolean                @default(false) @map("feedback_id_generated")
+  questionId          String?                @map("question_id") @db.VarChar(100)
+  commentText         String                 @map("comment_text") @db.Text
   normalizedText String?                @map("normalized_text") @db.Text
   languageHint   String?                @map("language_hint") @db.VarChar(20)
   submittedAt    DateTime?              @map("submitted_at")
