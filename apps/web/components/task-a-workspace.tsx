@@ -17,13 +17,14 @@ export function Panel({ title, children }: { title: string; children: ReactNode 
 
 type BatchTableRow = { id: number; batchCode: string; title: string | null; status: string; _count: { records: number; findings: number } };
 
-export function BatchTable<T extends BatchTableRow>({ batches, onSelect }: {
+export function BatchTable<T extends BatchTableRow>({ batches, onSelect, onDelete }: {
   batches: T[];
   onSelect: (batch: T) => void;
+  onDelete: (batch: T) => void;
 }) {
   if (!batches.length) return <p className="muted">No batches have been imported yet.</p>;
   return <div className="table-wrap"><table><thead><tr><th>Batch</th><th>Records</th><th>Findings</th><th>Status</th><th></th></tr></thead><tbody>
-    {batches.map((batch) => <tr key={batch.id}><td><b>{batch.title || batch.batchCode}</b><small>{batch.batchCode}</small></td><td>{batch._count.records}</td><td>{batch._count.findings}</td><td><span className={'status ' + batch.status}>{batch.status.replaceAll('_', ' ')}</span></td><td><button className="link-button" onClick={() => onSelect(batch)}>Open batch</button></td></tr>)}
+    {batches.map((batch) => <tr key={batch.id}><td><b>{batch.title || batch.batchCode}</b><small>{batch.batchCode}</small></td><td>{batch._count.records}</td><td>{batch._count.findings}</td><td><span className={'status ' + batch.status}>{batch.status.replaceAll('_', ' ')}</span></td><td><button className="link-button" onClick={() => onSelect(batch)}>Open batch</button>{!['queueing', 'pending', 'processing'].includes(batch.status) && <button className="link-button delete-link" onClick={() => onDelete(batch)}>Delete</button>}</td></tr>)}
   </tbody></table></div>;
 }
 
