@@ -102,7 +102,7 @@ button { cursor: pointer; }
 .welcome-bubble:after { content:"";position:absolute;bottom:-9px;left:19px;border-width:10px 10px 0 0;border-style:solid;border-color:#0872d2 transparent transparent transparent; }
 .welcome-bubble span { width:7px;height:7px;border-radius:50%;background:white; }
 .welcome-spark { position:absolute;right:49px;top:40px;color:#f5b21d;font-size:25px; }
-.overview-section-heading { display:flex;justify-content:space-between;align-items:end;margin:0 0 13px; }
+.overview-section-heading { display:flex;justify-content:space-between;align-items:flex-end;margin:0 0 13px; }
 .overview-section-heading h2 { font-size:17px;letter-spacing:-.4px;margin:0;color:#103463; }
 .overview-section-heading .eyebrow { font-size:8px;margin-bottom:5px; }
 .live-indicator,.chart-context { font-size:9px;color:#6f87a7;background:#edf6ff;border:1px solid #d7eaff;border-radius:99px;padding:6px 10px;white-space:nowrap; }
