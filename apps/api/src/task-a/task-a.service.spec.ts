@@ -101,10 +101,31 @@ describe('Task A service orchestration', () => {
 
   it('rejects invalid CSV before creating a batch or queue job', async () => {
     const { service, prisma, queue } = setup();
-    await expect(service.importCsv(Buffer.from('feedback_id,comment_text\nF-1,hello'), 'bad.csv', {}, 3))
+    await expect(service.importCsv(Buffer.from('feedback_id,question_id\nF-1,Q-1'), 'bad.csv', {}, 3))
       .rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.feedbackBatch.create).not.toHaveBeenCalled();
     expect(queue.add).not.toHaveBeenCalled();
+  });
+
+  it('imports comment-only CSV and generates traceable feedback identifiers', async () => {
+    const { service, prisma, queue } = setup();
+    const csv = Buffer.from('comment_text\nAntrian lama\nPetugas ramah');
+    const result = await service.importCsv(csv, 'comments-only.csv', {}, 3);
+
+    const createdBatch = prisma.feedbackBatch.create.mock.calls[0][0];
+    const importedRecords = createdBatch.data.records.createMany.data;
+    expect(importedRecords).toHaveLength(2);
+    expect(importedRecords[0]).toMatchObject({
+      feedbackIdGenerated: true,
+      questionId: null,
+      commentText: 'Antrian lama',
+      normalizedText: 'Antrian lama',
+    });
+    expect(importedRecords[0].feedbackId).toMatch(/^AUTO-/);
+    expect(importedRecords[1].feedbackId).toMatch(/^AUTO-/);
+    expect(importedRecords[1].feedbackId).not.toBe(importedRecords[0].feedbackId);
+    expect(result).toMatchObject({ status: 'pending', feedbackCount: 2 });
+    expect(queue.add).toHaveBeenCalledOnce();
   });
 
   it('persists a valid import and queues its analysis job', async () => {
