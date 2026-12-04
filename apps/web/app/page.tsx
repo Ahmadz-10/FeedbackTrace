@@ -351,7 +351,7 @@ export default function HomePage() {
     ? `conic-gradient(#1689eb 0% ${positiveEnd}%, #aebdce ${positiveEnd}% ${neutralEnd}%, #f59b21 ${neutralEnd}% 100%)`
     : 'conic-gradient(#d9e5f2 0% 100%)';
   const aspectCounts = Array.from(findings.reduce((counts, finding) => {
-    const label = finding.aspectCode.replaceAll('_', ' ');
+    const label = translateToken(finding.aspectCode, language);
     counts.set(label, (counts.get(label) ?? 0) + 1);
     return counts;
   }, new Map<string, number>()).entries()).sort((a, b) => b[1] - a[1]).slice(0, 4);
@@ -499,7 +499,7 @@ export default function HomePage() {
               <p className="source-comment">{record.commentText || t('emptyComment')}</p>
               {record.analysis?.errorMessage && <p className="muted">{record.analysis.errorMessage}</p>}
               {record.analysis?.aspectMentions.map((mention, index) => <div className="mention-detail" key={record.id + '-' + index}>
-                <div className="evidence-heading"><b>{mention.proposedAspectLabel || mention.aspectCode}</b><span>{translateToken(mention.sentiment, language)}</span><span>{translateToken(mention.reasonCategory, language)}</span></div>
+                <div className="evidence-heading"><b>{translateToken(mention.proposedAspectLabel || mention.aspectCode, language)}</b><span>{translateToken(mention.sentiment, language)}</span><span>{translateToken(mention.reasonCategory, language)}</span></div>
                 <p className="muted">{mention.reasonDescription || t('noReasonDescription')}</p>
                 {mention.evidence.map((item, evidenceIndex) => <blockquote className="evidence-quote" key={evidenceIndex}>
                   “{item.quote}” <small>{translateToken(item.status, language)} · {item.startChar ?? '—'}–{item.endChar ?? '—'}</small>
@@ -513,14 +513,14 @@ export default function HomePage() {
           {selectedFinding && <Panel title={selectedFinding.findingCode}>
             <h3>{selectedFinding.issueTitle}</h3><p>{selectedFinding.issueSummary}</p>
             <p className="muted">{t('aspect')}: {translateToken(selectedFinding.aspectCode, language)} · {t('support')}: {selectedFinding.uniqueFeedbackCount} {t('feedback')} / {selectedFinding.mentionCount} {t('mentions')}</p>
-            <div className="evidence-heading">{Object.entries(selectedFinding.sentimentDistribution ?? {}).map(([label, count]) => <span key={label}>{label}: {count}</span>)}</div>
+            <div className="evidence-heading">{Object.entries(selectedFinding.sentimentDistribution ?? {}).map(([label, count]) => <span key={label}>{translateToken(label, language)}: {count}</span>)}</div>
             {selectedFinding.minorityViews?.length > 0 && <div className="detail-list"><b>{t('minorityViews')}</b>{selectedFinding.minorityViews.map((view, index) => <p key={index} className="muted">{view.feedback_id || t('feedbackFallback')} · {translateToken(view.sentiment || 'different_view', language)} · {view.summary || t('alternativeViewRetained')}</p>)}</div>}
             <div className="detail-list"><b>{t('supportingOriginalFeedback')}</b>
               {selectedFinding.feedbackLinks.map((link) => <article className="feedback-detail" key={link.feedbackRecord.id}>
                 <div className="evidence-heading"><b>{link.feedbackRecord.feedbackId}{link.feedbackRecord.feedbackIdGenerated ? ' · generated' : ''}</b><span>{link.feedbackRecord.questionId ?? 'Question not supplied'}</span></div>
                 <p className="source-comment">{link.feedbackRecord.commentText}</p>
                 {link.feedbackRecord.analysis?.aspectMentions.flatMap((mention) => mention.evidence).map((item, index) =>
-                  <blockquote className="evidence-quote" key={index}>“{item.quote}” <small>{item.status}</small></blockquote>)}
+                  <blockquote className="evidence-quote" key={index}>“{item.quote}” <small>{translateToken(item.status, language)}</small></blockquote>)}
               </article>)}
             </div>
             {selectedFinding.reviewStatus === 'pending_review' ? <>
