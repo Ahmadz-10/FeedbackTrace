@@ -41,6 +41,7 @@ function setup() {
       count: vi.fn().mockResolvedValue(41),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
       update: vi.fn().mockResolvedValue(batch),
+      delete: vi.fn().mockResolvedValue(batch),
     },
     findingReview: { count: vi.fn().mockResolvedValue(0) },
     feedbackRecord: { count: vi.fn().mockResolvedValue(0) },
@@ -158,6 +159,65 @@ describe('Task A service orchestration', () => {
       }),
     }));
     expect(result).toMatchObject({ page: 2, pageSize: 10, total: 41, totalPages: 5 });
+  });
+
+  it('deletes an inactive failed batch and removes its terminal BullMQ job', async () => {
+    const { service, prisma, queue, batch } = setup();
+    prisma.feedbackBatch.findUnique.mockResolvedValueOnce({
+      ...batch, status: 'failed', _count: { records: 2, findings: 1 },
+    });
+    const remove = vi.fn().mockResolvedValue(undefined);
+    const getState = vi.fn().mockResolvedValue('failed');
+    queue.getJob.mockResolvedValueOnce({ getState, remove });
+
+    const result = await service.deleteBatch(7);
+
+    expect(queue.getJob).toHaveBeenCalledWith('job-7');
+    expect(getState).toHaveBeenCalledOnce();
+    expect(remove).toHaveBeenCalledOnce();
+    expect(prisma.feedbackBatch.delete).toHaveBeenCalledWith({ where: { id: 7 } });
+    expect(result).toEqual({
+      batchId: 7, batchCode: 'BATCH-TEST', deleted: true,
+      deletedRecords: 2, deletedFindings: 1,
+    });
+  });
+
+  it('does not delete a batch while its status is active', async () => {
+    const { service, prisma, queue } = setup();
+    await expect(service.deleteBatch(7)).rejects.toBeInstanceOf(ConflictException);
+    expect(queue.getJob).not.toHaveBeenCalled();
+    expect(prisma.feedbackBatch.delete).not.toHaveBeenCalled();
+  });
+
+  it('does not delete a batch containing staff-reviewed findings', async () => {
+    const { service, prisma, queue, batch } = setup();
+    prisma.feedbackBatch.findUnique.mockResolvedValueOnce({ ...batch, status: 'failed' });
+    prisma.findingReview.count.mockResolvedValueOnce(1);
+
+    await expect(service.deleteBatch(7)).rejects.toBeInstanceOf(ConflictException);
+    expect(queue.getJob).not.toHaveBeenCalled();
+    expect(prisma.feedbackBatch.delete).not.toHaveBeenCalled();
+  });
+
+  it('does not delete a batch whose BullMQ job is still queued or running', async () => {
+    const { service, prisma, queue, batch } = setup();
+    prisma.feedbackBatch.findUnique.mockResolvedValueOnce({ ...batch, status: 'failed' });
+    const remove = vi.fn();
+    queue.getJob.mockResolvedValueOnce({
+      getState: vi.fn().mockResolvedValue('waiting'),
+      remove,
+    });
+
+    await expect(service.deleteBatch(7)).rejects.toBeInstanceOf(ConflictException);
+    expect(remove).not.toHaveBeenCalled();
+    expect(prisma.feedbackBatch.delete).not.toHaveBeenCalled();
+  });
+
+  it('reports a missing batch during deletion', async () => {
+    const { service, prisma } = setup();
+    prisma.feedbackBatch.findUnique.mockResolvedValueOnce(null);
+    await expect(service.deleteBatch(999)).rejects.toBeInstanceOf(NotFoundException);
+    expect(prisma.feedbackBatch.delete).not.toHaveBeenCalled();
   });
 
   it('returns paginated findings with review and aspect filters', async () => {
