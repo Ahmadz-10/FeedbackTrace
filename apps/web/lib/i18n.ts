@@ -5,6 +5,8 @@ const en = {
   english: 'English',
   bahasaIndonesia: 'Bahasa Indonesia',
   dashboard: 'Dashboard',
+  batchDetails: 'Batch details',
+  batchTitlePlaceholder: 'Student services · November 2026',
   feedbackBatches: 'Feedback batches',
   feedbackAnalysis: 'Feedback analysis',
   servicePriorities: 'Service priorities',
@@ -172,6 +174,8 @@ const id: Record<TranslationKey, string> = {
   english: 'English',
   bahasaIndonesia: 'Bahasa Indonesia',
   dashboard: 'Dasbor',
+  batchDetails: 'Detail kumpulan masukan',
+  batchTitlePlaceholder: 'Layanan mahasiswa · November 2026',
   feedbackBatches: 'Kumpulan Masukan',
   feedbackAnalysis: 'Analisis Masukan',
   servicePriorities: 'Prioritas Layanan',
@@ -380,6 +384,9 @@ const tokenLabels: Record<string, { en: string; id: string }> = {
   dissatisfaction_driver: { en: "Dissatisfaction driver", id: "Faktor ketidakpuasan" },
   neutral_observation: { en: "Neutral observation", id: "Pengamatan netral" },
   different_view: { en: "Different view", id: "Pandangan berbeda" },
+  admin: { en: "Administrator", id: "Administrator" },
+  administrator: { en: "Administrator", id: "Administrator" },
+  staff: { en: "Staff", id: "Staf" },
   invalid: { en: 'Invalid', id: 'Tidak valid' },
 };
 
