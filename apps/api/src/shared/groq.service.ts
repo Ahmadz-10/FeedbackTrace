@@ -9,7 +9,7 @@ export class GroqService {
   readonly model: string;
 
   constructor(config: ConfigService) {
-    this.model = config.get<string>('GROQ_MODEL', 'llama-3.3-70b-versatile');
+    this.model = config.get<string>('GROQ_MODEL', 'openai/gpt-oss-120b');
     this.client = new Groq({ apiKey: config.get<string>('GROQ_API_KEY') || 'missing-groq-api-key' });
   }
 
