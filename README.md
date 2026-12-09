@@ -1,107 +1,125 @@
-# FeedbackTrace — Node.js edition
+# FeedbackTrace
 
-University feedback intelligence and service-quality decision support.
+## Sistem Pengelolaan Umpan Balik untuk Quality Assurance yang Berkesinambungan
 
-The `main` branch is the active Node.js / TypeScript implementation used for development and demonstration. The original Laravel/Python implementation is preserved separately.
+FeedbackTrace is a two-stage feedback quality-assurance platform for university academic-administration services. It combines **adaptive feedback-form generation** with **student feedback intelligence** so that an initial survey can identify issues and targeted follow-up surveys can examine them in greater depth.
 
-## Stack
+## Research components
+
+| Owner | Research component | Main output |
+|---|---|---|
+| Student 1 · Proposal 1 | Adaptive Feedback Form Generation | Initial Form 1, adaptive diagnostic Form 2A/2B/2C, respondent-group targeting and form approval |
+| Student 2 · Proposal 2 | Student Feedback Intelligence | Aspect-level findings with sentiment, reasons, verified evidence, consolidation, minority-feedback preservation and staff review |
+
+### Two-stage workflow
+
+1. Student 1 prepares one general Form 1 from approved service indicators and the agreed institutional context.
+2. Students submit initial scores and open-text feedback.
+3. Student 2 analyzes responses into aspect-level findings, sentiment, reasons and evidence.
+4. Student 2 identifies issues that need deeper investigation and proposes respondent-group criteria.
+5. Student 1 uses approved findings and criteria to generate up to three focused follow-up forms.
+6. The system targets respondents according to their service experience and the admin-approved eligibility rules.
+7. Student 2 analyzes the follow-up responses, compares relevant groups and links them to initial findings.
+8. Staff reviews the combined findings and evidence to support continuous quality assurance.
+
+See [the architecture and data flow](docs/architecture/two-stage-feedback-workflow.md).
+
+## Scope for the capstone prototype
+
+- Institutional context: Universitas Mercu Buana; the initial service domain is academic administration, with the prototype focused on Layanan Unit.
+- Form scope: one general Form 1 and up to three diagnostic follow-up forms for the main demonstration.
+- Respondent groups: affected students, unaffected users, potentially affected students and previously resolved cases. A respondent may match more than one group when the eligibility rules allow it.
+- Initial taxonomy: approximately 5–10 service aspects, refined against the annotated dataset.
+- Data: a planning target of 150–300 synthetic comments with ground-truth labels. Real university feedback may be used only with authorization and anonymization.
+- AI: hosted LLM inference through GroqCloud; this project does not train a foundation model.
+- Human control: AI proposes questions, findings and grouping criteria. Staff approve forms and findings, and university personnel retain responsibility for decisions.
+
+**Out of scope:** Importance–Performance Analysis (IPA), university-document RAG, automated policy recommendations, full SSO/academic-database integration, and automated institutional decisions. The previous Task B IPA prototype has been moved to the archive and is not part of the current research scope.
+
+## Technology and shared infrastructure
 
 - Web: Next.js 15, React 19 and TypeScript
 - API: NestJS 11 and TypeScript
-- Database: PostgreSQL 17 and Prisma ORM 7
-- Background jobs: Redis 7 and BullMQ
-- AI inference: Groq TypeScript SDK
-- Embeddings: Transformers.js with multilingual E5
-- Shared contracts: TypeScript and Zod
+- Data: PostgreSQL 17 and Prisma ORM 7
+- Background processing: Redis 7 and BullMQ
+- AI inference: GroqCloud through the shared Groq service
+- Shared contracts: Zod and TypeScript
+- Local infrastructure: Docker Compose
 
-Node.js 22.16+ is required. NestJS 11 is used in this migration snapshot to keep the Nest/BullMQ stack aligned. Prisma ORM 7 is intentionally pinned to its stable major line; Prisma 8 is currently a release-candidate line in the source check.
+The existing Node.js platform, authentication, PostgreSQL/Prisma, Redis/BullMQ, Groq integration and staff dashboard are retained. Student-specific prompts, processing logic, endpoints, UI and evaluation remain isolated in their respective development branches.
 
-## Workspaces
+## Repository structure
 
-- apps/web — staff dashboard, CSV upload and finding review
-- apps/api — NestJS API, authentication, Task A and Task B services
-- apps/api worker entry point — BullMQ processing
-- packages/contracts — shared request schemas, enums and taxonomy
-- packages/database — Prisma schema and PostgreSQL migrations
+```text
+apps/
+  api/
+    src/
+      shared/                  # Shared Groq and embedding services
+      auth/                    # Staff authentication and guards
+      task-a/                  # Existing feedback-analysis engine (Student 2)
+      form-builder/            # Student 1 implementation workspace
+  web/
+    app/                       # Shared staff dashboard
+    components/
+      form-builder-workspace.tsx
+packages/
+  contracts/                   # Shared Zod handoff and form contracts
+  database/                    # Prisma schema and migrations
+docs/
+  architecture/
+  development/
+demo/
+archive/
+```
 
-## Quick start (PowerShell)
-
-1. Install Node.js 22.16 or later and Docker Desktop.
-2. Copy the root environment template:
-
-    Copy-Item .env.example .env
-
-3. Set a strong JWT_SECRET, a Groq API key, and the database and Redis URLs in .env.
-4. Start PostgreSQL and Redis:
-
-    docker compose up -d
-
-5. Install dependencies and generate Prisma Client:
-
-    npm install
-    npm run db:generate
-    npm run db:migrate
-
-6. Set STAFF_EMAIL, STAFF_PASSWORD (at least 12 characters) and optional STAFF_NAME in the root .env, then run:
-
-    npm run db:seed:staff
-
-7. Start the API, worker and web UI in three separate PowerShell terminals:
-
-    npm run dev:api
-
-    npm run dev:worker
-
-    npm run dev:web
-
-Open http://localhost:3000. API health is at http://localhost:8001/health.
-
-For the full setup guide, see [docs/nodejs/run-locally.md](docs/nodejs/run-locally.md).
-
-## Main API routes
-
-- POST /api/v1/auth/login and GET /api/v1/auth/me
-- GET /api/v1/task-a/batches and POST /api/v1/task-a/batches (multipart CSV import)
-- GET /api/v1/task-a/batches/:id, GET /api/v1/task-a/batches/:id/results, GET /api/v1/task-a/batches/:id/summary
-- GET /api/v1/task-a/findings, GET /api/v1/task-a/findings/:code, POST /api/v1/task-a/findings/:code/review
-- POST /api/v1/task-b/calculate-ipa and POST /api/v1/task-b/validate-findings
-
-Except public sign-in and root health, routes require a JWT bearer token and staff/admin role.
-
-## Task A processing
-
-CSV import creates a batch and queues analyze-batch to BullMQ. A separate worker calls Groq, validates the JSON response, checks exact evidence quotations against the stored source comment, records model/prompt/pipeline metadata, consolidates by aspect and reason category, preserves minority views and single-feedback findings, and persists records through Prisma.
-
-Direct identifiers covered by the initial privacy filter (email, labelled NIM/student ID, common phone-number patterns) are masked before a comment is sent to Groq. Original feedback remains in PostgreSQL for traceability. This filter is conservative and must be complemented with a dataset-specific privacy review.
-
-## Task B
-
-The Node implementation contains request validation for approved Task A findings and IPA calculations using mean importance/performance values and average cutoffs. University-document upload, retrieval/RAG recommendation generation, and the full Task B persistence flow are not yet migrated.
-
-## Evaluation
-
-Task A evaluation utilities are in apps/api/src/task-a/evaluation: keyword aspect baseline, TF-IDF logistic-regression sentiment baseline, precision/recall/Macro-F1/confusion matrix, evidence validity, pairwise consolidation metrics, ablation comparison and error-case summary.
-
-A manually annotated dataset and a documented train/dev/test split are still required before reporting research-quality performance numbers. No benchmark metrics are claimed by this branch yet.
-
-## Build and tests
-
-    npm run build
-    npm test
-
-The build compiles shared contracts and database package before API and web. Tests currently cover IPA rules, evaluation metrics and privacy filtering. A local PostgreSQL + Redis integration run is still required before production cutover.
+The internal `task-a` source folder is retained temporarily to avoid a risky database/API rewrite of the tested analysis engine. Its public API is named `/api/v1/feedback-intelligence`. New development should use the research-component names in the docs and contracts.
 
 ## Branch workflow
 
-- `main` is the active Node.js baseline.
-- `feature/task-a-feedback-intelligence` is the Node.js Task A development branch.
-- `feature/task-b-decision-intelligence` is the Node.js Task B development branch.
-- `develop` is the Node.js integration branch.
-- `legacy/laravel-python` preserves the last integrated Laravel/Python main snapshot.
-- `legacy/task-a-laravel-python` and `legacy/task-b-laravel-python` preserve the previous task-specific Laravel/Python work.
-- `legacy/develop-laravel-dashboard` preserves the earlier shared dashboard development branch.
-- `feature/nodejs-migration` is retained as the Node.js migration snapshot.
+- `main` — shared, runnable integration baseline; merge completed work here through pull requests.
+- `feature/student-1-adaptive-form-generation` — Student 1's Proposal 1 implementation.
+- `feature/student-2-feedback-intelligence` — Student 2's Proposal 2 implementation.
 
-The Node.js version is not yet full feature parity with the archived Laravel/Python work. Review `docs/nodejs/migration-plan.md` for remaining migration and verification tasks. Existing Laravel/Python database records are not automatically copied into the Node.js PostgreSQL database.
+Each student commits only to their own branch. Pull the latest `main` regularly, keep shared contract changes coordinated, and open a PR from the student branch into `main` when a segment passes its acceptance checks. Do not develop directly on `main`.
 
-Never commit .env, credentials, personal student data or private university documents.
+The old `feature/task-a-feedback-intelligence`, `feature/task-b-decision-intelligence`, `develop` and `feature/nodejs-migration` references are retained as historical snapshots. The earlier Laravel/Python work remains under `legacy/*`. See [branch strategy](docs/development/branch-strategy.md) and [archive notes](archive/README.md).
+
+## Development progress
+
+- [Student 1 — Adaptive Feedback Form Generation](docs/development/student-1-progress.md)
+- [Student 2 — Student Feedback Intelligence](docs/development/student-2-progress.md)
+- [Combined development overview](docs/development/development-progress.md)
+
+Progress is based on the current code audit and is not a statement of research results. A feature is not considered complete until its tests and segment acceptance criteria pass.
+
+## Run locally (PowerShell)
+
+Requirements: Node.js 22.16+, Docker Desktop, and a Groq API key.
+
+```powershell
+Copy-Item .env.example .env
+# Add JWT_SECRET, GROQ_API_KEY, DATABASE_URL, REDIS_HOST and REDIS_PORT to .env
+docker compose up -d
+npm install
+npm run db:generate
+npm run db:migrate
+npm run db:seed:staff
+```
+
+Run each service in a separate terminal:
+
+```powershell
+npm run dev:api
+npm run dev:worker
+npm run dev:web
+```
+
+Open http://localhost:3000. API health is at http://localhost:8001/health.
+
+## Privacy and safe data handling
+
+- Do not send names, NIM/student IDs, email addresses or other direct identifiers to GroqCloud.
+- Keep identity-to-pseudonym mapping separate from feedback content, and use it only with consent and an approved access process.
+- If Form 1 is anonymous and has no permitted linking identifier, recruit the follow-up respondents again or distribute group-specific links; do not infer that the same person can be contacted.
+- Synthetic demonstration data must be labelled synthetic. It must not be presented as evidence of actual UMB student satisfaction.
+- Never commit `.env`, API credentials, real student comments, private university documents or identity mappings.

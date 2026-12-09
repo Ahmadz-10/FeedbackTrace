@@ -4,9 +4,8 @@ on:
   push:
     branches:
       - main
-      - feature/nodejs-migration
-      - feature/task-a-feedback-intelligence
-      - feature/task-b-decision-intelligence
+      - feature/student-1-adaptive-form-generation
+      - feature/student-2-feedback-intelligence
     paths:
       - "apps/**"
       - "packages/**"
@@ -61,6 +60,7 @@ jobs:
       GROQ_API_KEY: ci-no-live-inference
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: 6379
+      TASK_A_QUEUE_INTEGRATION: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -88,3 +88,9 @@ jobs:
           grep -q "FeedbackTrace" /tmp/feedbacktrace-dashboard.html
       - name: Run API unit tests
         run: npm test
+      - name: Run Student 2 feedback-analysis evaluation smoke test
+        run: >-
+          npm run evaluate:task-a --
+          --train src/task-a/evaluation/fixtures/train.synthetic.jsonl
+          --test src/task-a/evaluation/fixtures/test.synthetic.jsonl
+          --predictions src/task-a/evaluation/fixtures/predictions.synthetic.jsonl

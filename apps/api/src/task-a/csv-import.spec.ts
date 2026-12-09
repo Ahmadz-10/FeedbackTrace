@@ -15,33 +15,55 @@ describe('Task A CSV import validation', () => {
     }]);
   });
 
-  it('accepts comments-only CSV files and generates unique traceable feedback IDs', () => {
+  it('accepts a comments-only CSV and generates unique traceable feedback IDs', () => {
     const rows = parseFeedbackCsv(csv('comment_text\nAntrian lama\nPetugas ramah'));
+
     expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatchObject({ feedbackIdGenerated: true, questionId: null, commentText: 'Antrian lama' });
+    expect(rows[0]).toMatchObject({
+      feedbackIdGenerated: true,
+      questionId: null,
+      commentText: 'Antrian lama',
+      languageHint: null,
+    });
     expect(rows[0].feedbackId).toMatch(/^AUTO-[0-9A-F-]{36}$/);
+    expect(rows[1].feedbackId).toMatch(/^AUTO-[0-9A-F-]{36}$/);
     expect(rows[1].feedbackId).not.toBe(rows[0].feedbackId);
   });
 
-  it('preserves a supplied question ID when the feedback ID is missing', () => {
+  it('generates a missing feedback ID while preserving a supplied question ID', () => {
     const rows = parseFeedbackCsv(csv('question_id,comment_text\nQ-1,Comment'));
-    expect(rows[0]).toMatchObject({ feedbackIdGenerated: true, questionId: 'Q-1' });
+    expect(rows[0]).toMatchObject({
+      feedbackIdGenerated: true,
+      questionId: 'Q-1',
+      commentText: 'Comment',
+    });
   });
 
-  it('preserves a supplied feedback ID when the question ID is missing', () => {
+  it('accepts a supplied feedback ID without a question ID', () => {
     const rows = parseFeedbackCsv(csv('feedback_id,comment_text\nF-1,Comment'));
-    expect(rows[0]).toMatchObject({ feedbackId: 'F-1', feedbackIdGenerated: false, questionId: null });
+    expect(rows[0]).toMatchObject({
+      feedbackId: 'F-1',
+      feedbackIdGenerated: false,
+      questionId: null,
+    });
   });
 
-  it('rejects missing comment text headers, duplicate headers, and duplicate supplied IDs', () => {
+  it('rejects a missing comment_text header and duplicate headers', () => {
     expect(() => parseFeedbackCsv(csv('feedback_id,question_id\nF-1,Q-1'))).toThrow(/Missing required.*comment_text/);
     expect(() => parseFeedbackCsv(csv('comment_text,COMMENT_TEXT\ntest,test'))).toThrow(/unique/);
-    expect(() => parseFeedbackCsv(csv('feedback_id,comment_text\nF-1,first\nF-1,second'))).toThrow(/Duplicate/);
+  });
+
+  it('rejects duplicate supplied feedback IDs', () => {
+    expect(() => parseFeedbackCsv(csv('feedback_id,question_id,comment_text\nF-1,Q-1,first\nF-1,Q-2,second'))).toThrow(/Duplicate/);
   });
 
   it('treats blank optional identifiers as missing', () => {
     const rows = parseFeedbackCsv(csv('feedback_id,question_id,comment_text\n , ,Comment'));
-    expect(rows[0]).toMatchObject({ feedbackIdGenerated: true, questionId: null });
+    expect(rows[0]).toMatchObject({
+      feedbackIdGenerated: true,
+      questionId: null,
+      commentText: 'Comment',
+    });
   });
 
   it('rejects invalid dates and overlong comments', () => {
@@ -49,11 +71,11 @@ describe('Task A CSV import validation', () => {
     expect(() => parseFeedbackCsv(csv('comment_text\n' + 'x'.repeat(20001)))).toThrow(/length/);
   });
 
-  it('rejects invalid UTF-8', () => {
+  it('rejects invalid UTF-8 instead of silently replacing bytes', () => {
     expect(() => parseFeedbackCsv(Buffer.from([0xc3, 0x28]))).toThrow(/UTF-8/);
   });
 
-  it('rejects files above the 10 MiB import limit', () => {
+  it('rejects files above the 10 MiB import limit before parsing', () => {
     expect(() => parseFeedbackCsv(Buffer.alloc(10 * 1024 * 1024 + 1))).toThrow(/10 MiB/);
   });
 

@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { parse } from 'csv-parse/sync';
-
-const TASK_A_CSV_MAX_BYTES = 10 * 1024 * 1024;
+import { TASK_A_CSV_MAX_BYTES } from './csv-upload.js';
 
 export interface FeedbackCsvRecord {
   feedbackId: string;
@@ -13,6 +12,7 @@ export interface FeedbackCsvRecord {
 }
 
 /**
+ * Parse and validate the CSV at the import boundary.
  * Comment text is the only required source column. Missing identifiers are
  * represented explicitly: feedback IDs are generated and question IDs stay null.
  * The source comment is preserved verbatim; only metadata fields are trimmed.
@@ -45,7 +45,8 @@ export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
   if (headers.some((header) => !header)) throw new Error('CSV headers cannot be empty.');
   if (new Set(headers).size !== headers.length) throw new Error('CSV headers must be unique.');
 
-  const missing = ['comment_text'].filter((name) => !headers.includes(name));
+  const required = ['comment_text'];
+  const missing = required.filter((name) => !headers.includes(name));
   if (missing.length) throw new Error('Missing required CSV headers: ' + missing.join(', ') + '.');
 
   const index = (name: string) => headers.indexOf(name);

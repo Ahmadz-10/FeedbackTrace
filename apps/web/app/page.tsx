@@ -4,6 +4,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { api, getToken, setToken } from '@/lib/api';
 import { formatTranslation, translate, translateToken, type Language, type TranslationKey } from '@/lib/i18n';
 import { BatchTable, FindingTable, Pagination, Panel, Stat } from '@/components/task-a-workspace';
+import { FormBuilderWorkspace } from '@/components/form-builder-workspace';
 
 type User = { id: number; name: string; email: string; role: string };
 type PageResponse<T> = { items: T[]; page: number; pageSize: number; total: number; totalPages: number };
@@ -55,7 +56,7 @@ export default function HomePage() {
   const [user, setUser] = useState<User | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [page, setPage] = useState<'overview' | 'batches' | 'batch-detail' | 'findings' | 'service-priorities' | 'documents' | 'recommendations'>('overview');
+  const [page, setPage] = useState<'overview' | 'forms' | 'batches' | 'batch-detail' | 'findings'>('overview');
   const [batches, setBatches] = useState<Batch[]>([]);
   const [findings, setFindings] = useState<Finding[]>([]);
   const [overviewStats, setOverviewStats] = useState<WorkspaceStats>({ batches: 0, feedbackRecords: 0, findings: 0, pendingReview: 0, activeBatches: 0 });
@@ -99,9 +100,9 @@ export default function HomePage() {
     if (findingStatus) findingParams.set('reviewStatus', findingStatus);
     if (findingAspect.trim()) findingParams.set('aspectCode', findingAspect.trim());
     const [batchResult, findingResult, summary] = await Promise.all([
-      api<PageResponse<Batch>>('/api/v1/task-a/batches?' + batchParams.toString()),
-      api<PageResponse<Finding>>('/api/v1/task-a/findings?' + findingParams.toString()),
-      api<WorkspaceStats>('/api/v1/task-a/overview'),
+      api<PageResponse<Batch>>('/api/v1/feedback-intelligence/batches?' + batchParams.toString()),
+      api<PageResponse<Finding>>('/api/v1/feedback-intelligence/findings?' + findingParams.toString()),
+      api<WorkspaceStats>('/api/v1/feedback-intelligence/overview'),
     ]);
     setBatches(batchResult.items);
     setBatchPage(batchResult.page);
@@ -142,7 +143,7 @@ export default function HomePage() {
       try {
         await loadWorkspace();
         if (selectedBatch && ['queueing', 'pending', 'processing'].includes(selectedBatch.status)) {
-          const detail = await api<BatchDetails>('/api/v1/task-a/batches/' + selectedBatch.id + '/results');
+          const detail = await api<BatchDetails>('/api/v1/feedback-intelligence/batches/' + selectedBatch.id + '/results');
           setSelectedBatch(detail);
         }
       } catch {
@@ -179,7 +180,7 @@ export default function HomePage() {
   async function openBatch(batch: Batch) {
     setLoading(true); setError(''); setMessage('');
     try {
-      const detail = await api<BatchDetails>('/api/v1/task-a/batches/' + batch.id + '/results');
+      const detail = await api<BatchDetails>('/api/v1/feedback-intelligence/batches/' + batch.id + '/results');
       setSelectedBatch(detail);
       setPage('batch-detail');
     } catch (reason) {
@@ -190,7 +191,7 @@ export default function HomePage() {
   async function openFinding(finding: Finding) {
     setSelectedFinding(null); setLoading(true); setError(''); setMessage('');
     try {
-      const detail = await api<FindingDetails>('/api/v1/task-a/findings/' + encodeURIComponent(finding.findingCode));
+      const detail = await api<FindingDetails>('/api/v1/feedback-intelligence/findings/' + encodeURIComponent(finding.findingCode));
       setSelectedFinding(detail);
       setEditTitle(detail.issueTitle);
       setEditSummary(detail.issueSummary);
@@ -210,7 +211,7 @@ export default function HomePage() {
       form.set('file', csv);
       if (batchTitle) form.set('title', batchTitle);
       form.set('source', 'csv_import');
-      const result = await api<{ batchCode: string; feedbackCount: number; status: string; queueError?: string }>('/api/v1/task-a/batches', { method: 'POST', body: form });
+      const result = await api<{ batchCode: string; feedbackCount: number; status: string; queueError?: string }>('/api/v1/feedback-intelligence/batches', { method: 'POST', body: form });
       setMessage(result.status === 'failed'
         ? formatTranslation(t('importedQueueError'), { count: result.feedbackCount, code: result.batchCode, error: result.queueError ?? '' })
         : formatTranslation(t('importedQueued'), { count: result.feedbackCount, code: result.batchCode }));
@@ -228,7 +229,7 @@ export default function HomePage() {
       const body = action === 'edit'
         ? { action, issueTitle: editTitle, issueSummary: editSummary, note: editNote }
         : { action, note: editNote || 'Reviewed in FeedbackTrace Node.js workspace.' };
-      await api('/api/v1/task-a/findings/' + encodeURIComponent(selectedFinding.findingCode) + '/review', {
+      await api('/api/v1/feedback-intelligence/findings/' + encodeURIComponent(selectedFinding.findingCode) + '/review', {
         method: 'POST', body: JSON.stringify(body),
       });
       setMessage(formatTranslation(t('findingUpdated'), {
@@ -245,13 +246,40 @@ export default function HomePage() {
   async function retryBatch(batchId: number) {
     setLoading(true); setError(''); setMessage('');
     try {
-      const result = await api<{ jobId: string; alreadyQueued?: boolean }>('/api/v1/task-a/batches/' + batchId + '/analyze', { method: 'POST' });
+      const result = await api<{ jobId: string; alreadyQueued?: boolean }>('/api/v1/feedback-intelligence/batches/' + batchId + '/analyze', { method: 'POST' });
       setMessage(result.alreadyQueued ? t('analysisAlreadyQueued') : t('analysisRequeued'));
       await loadWorkspace();
-      const detail = await api<BatchDetails>('/api/v1/task-a/batches/' + batchId + '/results');
+      const detail = await api<BatchDetails>('/api/v1/feedback-intelligence/batches/' + batchId + '/results');
       setSelectedBatch(detail);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('retryQueueFailed'));
+    } finally { setLoading(false); }
+  }
+
+  async function deleteBatch(batch: Batch) {
+    const confirmed = window.confirm(
+      formatTranslation(t('deleteConfirm'), { code: batch.batchCode }),
+    );
+    if (!confirmed) return;
+
+    setLoading(true); setError(''); setMessage('');
+    try {
+      const result = await api<{ deletedRecords: number; deletedFindings: number }>(
+        '/api/v1/feedback-intelligence/batches/' + batch.id,
+        { method: 'DELETE' },
+      );
+      if (selectedBatch?.id === batch.id) {
+        setSelectedBatch(null);
+        setPage('batches');
+      }
+      setMessage(formatTranslation(t('deletedBatch'), {
+        code: batch.batchCode,
+        records: result.deletedRecords,
+        findings: result.deletedFindings,
+      }));
+      await loadWorkspace({ batchPage: 1 });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('deleteFailed'));
     } finally { setLoading(false); }
   }
 
@@ -282,11 +310,9 @@ export default function HomePage() {
   }
 
   const pageTitle = page === 'overview' ? 'Dashboard Overview'
+    : page === 'forms' ? 'Adaptive Forms'
     : page === 'batches' ? 'Feedback Batches'
     : page === 'findings' ? 'Findings & Evidence'
-    : page === 'service-priorities' ? 'Service Priorities'
-    : page === 'documents' ? 'University Documents'
-    : page === 'recommendations' ? 'Recommendations'
     : 'Batch Details';
 
   const sentimentTotals = findings.reduce((totals, finding) => {
@@ -318,18 +344,13 @@ export default function HomePage() {
         <span><b>Feedback<span>Trace</span></b><small>{t('brandTagline')}</small></span>
       </a>
       <p className="nav-label">{t('mainMenu')}</p>
-      {(['overview', 'batches', 'findings'] as const).map((item) =>
+      {(['overview', 'forms', 'batches', 'findings'] as const).map((item) =>
         <button key={item} className={'nav-item ' + (page === item || (item === 'batches' && page === 'batch-detail') ? 'active' : '')}
           onClick={() => { setPage(item); setSelectedFinding(null); setSelectedBatch(null); }}>
-          {({ overview: 'Dashboard Overview', batches: 'Feedback Batches', findings: 'Findings & Evidence' } as const)[item]}
+          {item === 'forms' ? t('adaptiveForms') :
+            ({ overview: 'Dashboard Overview', batches: 'Feedback Batches', findings: 'Findings & Evidence' } as const)[item]}
         </button>)}
-      {(['service-priorities', 'documents', 'recommendations'] as const).map((item) =>
-        <button key={item} className={'nav-item ' + (page === item ? 'active' : '')}
-          onClick={() => { setPage(item); setSelectedFinding(null); setSelectedBatch(null); }}>
-          {item === 'service-priorities' ? tb('Service Priorities', 'Prioritas Layanan')
-            : item === 'documents' ? tb('University Documents', 'Dokumen Universitas')
-            : tb('Recommendations', 'Rekomendasi')}
-        </button>)}
+
       <div className="sidebar-note"><span className="sidebar-note-dot" /><div><b>FeedbackTrace AI</b><small>{t('evidenceLedImprovement')}</small></div></div>
       <div className="sidebar-bottom"><div><b>{user.name}</b><small>{translateToken(user.role, language)}</small></div><button className="quiet" onClick={logout}>{t('signOut')}</button></div>
     </aside>
@@ -390,12 +411,12 @@ export default function HomePage() {
               <b>{t('analyzeFeedback')}</b><p>{language === 'id' ? 'AI mengidentifikasi aspek layanan, sentimen, dan alasan di balik masukan mahasiswa.' : 'AI identifies service aspects, sentiment, and the reasons behind student feedback.'}</p>
               <span className="workflow-task task-a">{t('taskAStudentIntelligence')}</span>
             </button>
-            <button className="workflow-card" onClick={() => setPage('service-priorities')}>
+            <button className="workflow-card" onClick={() => setPage('findings')}>
               <span className="workflow-number">02</span><span className="workflow-icon chart-icon">↗</span>
               <b>{t('prioritizeServiceIssues')}</b><p>{t('prioritizeDescription')}</p>
               <span className="workflow-task task-b">{t('taskBServicePrioritization')}</span>
             </button>
-            <button className="workflow-card" onClick={() => setPage('recommendations')}>
+            <button className="workflow-card" onClick={() => setPage('forms')}>
               <span className="workflow-number">03</span><span className="workflow-icon idea-icon">✦</span>
               <b>{t('developRecommendations')}</b><p>{t('recommendationsDescription')}</p>
               <span className="workflow-task task-b">{t('taskBDecisionIntelligence')}</span>
@@ -410,7 +431,7 @@ export default function HomePage() {
             <div><b>{t('supportBetterDecisions')}</b><span>{t('clearImprovementDirection')}</span></div>
           </section>
 
-          <Panel title={t('latestFeedbackBatches')}><BatchTable batches={batches.slice(0, 6)} onSelect={openBatch} /></Panel>
+          <Panel title={t('latestFeedbackBatches')}><BatchTable batches={batches.slice(0, 6)} onSelect={openBatch} onDelete={deleteBatch} language={language} /></Panel>
           <Panel title={t('recentFindings')}><FindingTable findings={findings.slice(0, 6)} onSelect={openFinding} language={language} /></Panel>
         </>}
         {page === 'batches' && <>
@@ -429,7 +450,7 @@ export default function HomePage() {
               <label>{t('status')}<select value={batchStatus} onChange={(e) => setBatchStatus(e.target.value)}><option value="">{t('allStatuses')}</option><option value="queueing">{t('queueing')}</option><option value="pending">{t('pending')}</option><option value="processing">{t('processing')}</option><option value="completed">{t('completed')}</option><option value="partially_completed">{t('partial')}</option><option value="failed">{t('failed')}</option></select></label>
               <button className="primary" disabled={loading} onClick={() => void loadWorkspace({ batchPage: 1 })}>{t('applyFilters')}</button>
             </div>
-            <BatchTable batches={batches} onSelect={openBatch} />
+            <BatchTable batches={batches} onSelect={openBatch} onDelete={deleteBatch} language={language} />
             <Pagination page={batchPage} totalPages={batchTotalPages} total={batchTotal} onChange={(next) => void loadWorkspace({ batchPage: next })} language={language} />
           </Panel>
         </>}
@@ -438,6 +459,7 @@ export default function HomePage() {
             <div><p className="eyebrow">TASK A · {selectedBatch.batchCode}</p><h1>{selectedBatch.title || selectedBatch.batchCode}</h1><p className="muted">{t('batchStatus')}: {translateToken(selectedBatch.status, language)}</p></div>
             <div className="actions">
               {['failed', 'partially_completed'].includes(selectedBatch.status) && <button className="primary" disabled={loading} onClick={() => retryBatch(selectedBatch.id)}>{t('retryAnalysis')}</button>}
+              {!['queueing', 'pending', 'processing'].includes(selectedBatch.status) && <button className="danger" disabled={loading} onClick={() => void deleteBatch(selectedBatch)}>{t('deleteBatch')}</button>}
               <button onClick={() => { setSelectedBatch(null); setPage('batches'); }}>{t('backToBatches')}</button>
             </div>
           </div>
@@ -508,104 +530,8 @@ export default function HomePage() {
             <Pagination page={findingPage} totalPages={findingTotalPages} total={findingTotal} onChange={(next) => void loadWorkspace({ findingPage: next })} language={language} />
           </Panel>
         </>}
-        {page === 'service-priorities' && <>
-          <div className="page-heading taskb-page-heading">
-            <div><p className="eyebrow">TASK B · {tb('SERVICE QUALITY DECISION INTELLIGENCE', 'INTELIJEN KEPUTUSAN KUALITAS LAYANAN')}</p><h1>Service Priorities</h1><p className="muted">{tb('An illustrative view of service attributes, importance, performance, and IPA priority quadrants.', 'Tampilan ilustratif atribut layanan, tingkat kepentingan, kinerja, dan kuadran prioritas IPA.')}</p></div>
-            <span className="taskb-preview-chip">{tb('Design preview', 'Pratinjau desain')}</span>
-          </div>
-          <div className="taskb-preview-banner">
-            <span className="taskb-preview-mark">i</span>
-            <div><b>{tb('Visual design only — Task B is not connected yet.', 'Desain visual saja — Task B belum terhubung.')}</b><p>{tb('All scores and quadrant placements below are illustrative examples from the project brief. No survey data is loaded and no IPA calculation is performed here.', 'Seluruh skor dan penempatan kuadran di bawah merupakan contoh ilustratif dari ringkasan proyek. Belum ada data survei yang dimuat maupun perhitungan IPA yang dijalankan.')}</p></div>
-          </div>
-          <div className="stat-grid taskb-stat-grid">
-            <article className="stat-card"><span>{tb('Sample service attributes', 'Contoh atribut layanan')}</span><strong>3</strong></article>
-            <article className="stat-card"><span>{tb('Concentrate Here', 'Perlu diprioritaskan')}</span><strong>2</strong></article>
-            <article className="stat-card"><span>{tb('Keep Up the Good Work', 'Pertahankan kinerja')}</span><strong>1</strong></article>
-            <article className="stat-card"><span>{tb('Sample rating scale', 'Skala penilaian contoh')}</span><strong>1–5</strong></article>
-          </div>
-          <div className="taskb-ipa-grid">
-            <Panel title="Importance–Performance Analysis Matrix">
-              <div className="taskb-matrix">
-                <div className="taskb-quadrant taskb-concentrate"><div><small>QUADRANT I</small><b>{tb('Concentrate Here', 'Prioritas utama')}</b><p>{tb('High importance · Low performance', 'Kepentingan tinggi · Kinerja rendah')}</p></div><div className="taskb-points"><span>Service speed</span><span>Information clarity</span></div></div>
-                <div className="taskb-quadrant taskb-keep"><div><small>QUADRANT II</small><b>{tb('Keep Up the Good Work', 'Pertahankan kinerja')}</b><p>{tb('High importance · High performance', 'Kepentingan tinggi · Kinerja tinggi')}</p></div><div className="taskb-points"><span>Staff friendliness</span></div></div>
-                <div className="taskb-quadrant taskb-low"><div><small>QUADRANT III</small><b>{tb('Low Priority', 'Prioritas rendah')}</b><p>{tb('Low importance · Low performance', 'Kepentingan rendah · Kinerja rendah')}</p></div><div className="taskb-empty">{tb('No sample attribute', 'Tidak ada atribut contoh')}</div></div>
-                <div className="taskb-quadrant taskb-overkill"><div><small>QUADRANT IV</small><b>{tb('Possible Overkill', 'Berlebihan')}</b><p>{tb('Low importance · High performance', 'Kepentingan rendah · Kinerja tinggi')}</p></div><div className="taskb-empty">{tb('No sample attribute', 'Tidak ada atribut contoh')}</div></div>
-              </div>
-              <p className="taskb-footnote">{tb('Illustrative placements only. The final quadrant reference lines (for example, grand means or scale midpoint) still need to be selected and documented.', 'Penempatan hanya ilustratif. Garis referensi kuadran final (misalnya grand mean atau titik tengah skala) masih perlu ditentukan dan didokumentasikan.')}</p>
-            </Panel>
-            <Panel title="Attribute Scores and Gaps">
-              <div className="table-wrap taskb-table-wrap"><table>
-                <thead><tr><th>{tb('Service aspect', 'Aspek layanan')}</th><th>{tb('Importance', 'Kepentingan')}</th><th>{tb('Performance', 'Kinerja')}</th><th>{tb('Gap (P − I)', 'Gap (K − Kp)')}</th><th>{tb('Priority', 'Prioritas')}</th></tr></thead>
-                <tbody>
-                  <tr><td><b>Service speed</b></td><td>4.8</td><td>2.9</td><td className="taskb-gap-negative">−1.9</td><td><span className="status pending">{tb('Concentrate Here', 'Prioritas utama')}</span></td></tr>
-                  <tr><td><b>Information clarity</b></td><td>4.7</td><td>3.1</td><td className="taskb-gap-negative">−1.6</td><td><span className="status pending">{tb('Concentrate Here', 'Prioritas utama')}</span></td></tr>
-                  <tr><td><b>Staff friendliness</b></td><td>4.5</td><td>4.6</td><td className="taskb-gap-positive">+0.1</td><td><span className="status approved">{tb('Keep Up', 'Pertahankan')}</span></td></tr>
-                </tbody>
-              </table></div>
-              <p className="taskb-footnote">{tb('Gap is shown as performance minus importance. The example values are taken from the project brief, not a live survey.', 'Gap ditampilkan sebagai kinerja dikurangi kepentingan. Nilai contoh diambil dari ringkasan proyek, bukan survei aktif.')}</p>
-            </Panel>
-          </div>
-          <Panel title="Task A Approved Findings Input Gate">
-            <div className="taskb-gate-grid">
-              <div className="taskb-gate-item"><span className="status approved">{tb('Approved example', 'Contoh disetujui')}</span><b>F-001 · Long processing time</b><small>{tb('Service speed · FB-001, FB-002', 'Kecepatan layanan · FB-001, FB-002')}</small></div>
-              <div className="taskb-gate-item"><span className="status pending">{tb('Pending example', 'Contoh menunggu')}</span><b>F-002 · Lack of status updates</b><small>{tb('Not eligible for official recommendation generation until approved.', 'Belum dapat digunakan untuk rekomendasi resmi sebelum disetujui.')}</small></div>
-            </div>
-          </Panel>
-        </>}
-        {page === 'documents' && <>
-          <div className="page-heading taskb-page-heading">
-            <div><p className="eyebrow">TASK B · {tb('DOCUMENT KNOWLEDGE BASE', 'BASIS PENGETAHUAN DOKUMEN')}</p><h1>University Documents</h1><p className="muted">{tb('A document library and retrieval-trace layout for institutional policies, SOPs, and service standards.', 'Tata letak pustaka dokumen dan jejak penelusuran untuk kebijakan, SOP, dan standar layanan institusi.')}</p></div>
-            <span className="taskb-preview-chip">{tb('Design preview', 'Pratinjau desain')}</span>
-          </div>
-          <div className="taskb-preview-banner">
-            <span className="taskb-preview-mark">i</span>
-            <div><b>{tb('Visual design only — document ingestion and retrieval are not connected.', 'Desain visual saja — pemasukan dan penelusuran dokumen belum terhubung.')}</b><p>{tb('The document and passage below are fictional examples from the project brief. They are not verified university regulations.', 'Dokumen dan kutipan di bawah merupakan contoh fiktif dari ringkasan proyek. Keduanya bukan peraturan universitas yang telah diverifikasi.')}</p></div>
-          </div>
-          <div className="taskb-doc-layout">
-            <Panel title="Document Library">
-              <div className="taskb-document-card">
-                <div className="taskb-document-icon">PDF</div>
-                <div className="taskb-document-copy"><b>SOP-AKD-02</b><span>{tb('Academic administration service procedure · Section 4.2', 'Prosedur layanan administrasi akademik · Bagian 4.2')}</span><small>{tb('Illustrative sample · Not uploaded or indexed', 'Contoh ilustratif · Belum diunggah atau diindeks')}</small></div>
-                <span className="status pending">{tb('Example only', 'Contoh saja')}</span>
-              </div>
-              <div className="taskb-empty-state"><b>{tb('Connect institutional sources', 'Hubungkan dokumen institusi')}</b><p>{tb('Actual university documents can appear here after an authorized upload and indexing workflow is implemented.', 'Dokumen universitas yang sebenarnya dapat ditampilkan di sini setelah alur unggah dan pengindeksan resmi dibuat.')}</p><button className="primary" disabled>{tb('Upload document', 'Unggah dokumen')}</button></div>
-            </Panel>
-            <Panel title="Retrieval Trace Preview">
-              <div className="taskb-retrieval-meta"><span><small>{tb('Document', 'Dokumen')}</small><b>SOP-AKD-02</b></span><span><small>{tb('Section', 'Bagian')}</small><b>4.2</b></span><span><small>{tb('Retrieval status', 'Status penelusuran')}</small><b>{tb('Not connected', 'Belum terhubung')}</b></span></div>
-              <blockquote className="taskb-document-quote">“Active student letters should be processed within a maximum of two working days after all required documents have been submitted.”</blockquote>
-              <p className="taskb-footnote">{tb('Fictional passage shown solely to demonstrate source presentation. Replace it with an actual authorized university document before the live demonstration.', 'Kutipan fiktif ini hanya untuk menunjukkan tampilan sumber. Ganti dengan dokumen universitas resmi yang diizinkan sebelum demonstrasi langsung.')}</p>
-              <button className="secondary" disabled>{tb('Retrieve relevant passages', 'Telusuri kutipan relevan')}</button>
-            </Panel>
-          </div>
-        </>}
-        {page === 'recommendations' && <>
-          <div className="page-heading taskb-page-heading">
-            <div><p className="eyebrow">TASK B · {tb('IMPROVEMENT PROPOSALS', 'USULAN PERBAIKAN')}</p><h1>Recommendations</h1><p className="muted">{tb('Evidence-grounded improvement proposals with source links and staff-review controls.', 'Usulan perbaikan berbasis bukti dengan tautan sumber dan kontrol peninjauan staf.')}</p></div>
-            <span className="taskb-preview-chip">{tb('Design preview', 'Pratinjau desain')}</span>
-          </div>
-          <div className="taskb-preview-banner">
-            <span className="taskb-preview-mark">i</span>
-            <div><b>{tb('Visual design only — recommendation generation and review are not connected.', 'Desain visual saja — pembuatan dan peninjauan rekomendasi belum terhubung.')}</b><p>{tb('This is an illustrative draft. The actual workflow must use approved Task A findings, calculated IPA results, and retrieved passages from authorized university documents.', 'Ini adalah draf ilustratif. Alur sebenarnya harus menggunakan temuan Task A yang disetujui, hasil IPA yang dihitung, dan kutipan dari dokumen universitas yang diizinkan.')}</p></div>
-          </div>
-          <div className="taskb-recommendation-layout">
-            <Panel title="Draft Improvement Recommendation">
-              <div className="taskb-recommendation-card">
-                <div className="taskb-recommendation-top"><span className="status pending">{tb('Draft', 'Draf')}</span><small>R-001 · {tb('Illustrative example', 'Contoh ilustratif')}</small></div>
-                <h2>Improve Academic-Letter Processing Transparency</h2>
-                <p>{tb('Review the academic-letter processing workflow, measure processing time against the applicable service standard, clarify expected completion times, and provide students with status updates.', 'Tinjau alur pemrosesan surat akademik, ukur waktu pemrosesan berdasarkan standar layanan yang berlaku, perjelas estimasi penyelesaian, dan berikan pembaruan status kepada mahasiswa.')}</p>
-                <h3>Suggested Actions</h3>
-                <ol><li>{tb('Map the current academic-letter request and approval steps.', 'Petakan tahapan pengajuan dan persetujuan surat akademik saat ini.')}</li><li>{tb('Measure actual processing time against the verified service standard.', 'Ukur waktu pemrosesan aktual berdasarkan standar layanan yang telah diverifikasi.')}</li><li>{tb('Publish consistent completion-time information across service channels.', 'Publikasikan informasi waktu penyelesaian yang konsisten di seluruh kanal layanan.')}</li><li>{tb('Provide a clear status-update mechanism for students.', 'Sediakan mekanisme pembaruan status yang jelas bagi mahasiswa.')}</li></ol>
-              </div>
-              <div className="taskb-staff-actions"><b>Staff Review Controls</b><p>{tb('These controls are shown for layout purposes and are not active.', 'Kontrol ini ditampilkan untuk kebutuhan desain dan belum aktif.')}</p><div className="actions"><button className="primary" disabled>{tb('Approve recommendation', 'Setujui rekomendasi')}</button><button className="secondary" disabled>{tb('Request revision', 'Minta revisi')}</button><button className="danger" disabled>{tb('Reject', 'Tolak')}</button></div></div>
-            </Panel>
-            <Panel title="Evidence and Decision Trace">
-              <div className="taskb-trace-item"><small>{tb('Approved Task A finding', 'Temuan Task A yang disetujui')}</small><b>F-001 · Long processing time</b><span>FB-001 · FB-002</span></div>
-              <div className="taskb-trace-item"><small>{tb('IPA priority', 'Prioritas IPA')}</small><b>Service speed · {tb('Concentrate Here', 'Prioritas utama')}</b><span>{tb('Importance 4.8 · Performance 2.9 · Gap −1.9', 'Kepentingan 4.8 · Kinerja 2.9 · Gap −1.9')}</span></div>
-              <div className="taskb-trace-item"><small>{tb('Institutional document', 'Dokumen institusi')}</small><b>SOP-AKD-02 · Section 4.2</b><span>{tb('Illustrative passage only · Source verification required', 'Hanya kutipan ilustratif · Perlu verifikasi sumber')}</span></div>
-              <div className="taskb-trace-item"><small>{tb('Review status', 'Status peninjauan')}</small><b><span className="status pending">{tb('Awaiting staff review', 'Menunggu peninjauan staf')}</span></b><span>{tb('No staff decision has been recorded.', 'Belum ada keputusan staf yang dicatat.')}</span></div>
-            </Panel>
-          </div>
-        </>}      </section>
+        {page === 'forms' && <FormBuilderWorkspace language={language} />}
+      </section>
     </main>
   </div>;
 }

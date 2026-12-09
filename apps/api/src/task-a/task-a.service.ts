@@ -1,13 +1,20 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { parseFeedbackCsv } from './csv-import.js';
-import { randomUUID } from 'node:crypto';
+import { normalizeFeedbackText } from './preprocessing/normalize-feedback.js';
+import { createHash, randomUUID } from 'node:crypto';
 import { Prisma } from '@feedbacktrace/database';
 import { PrismaService } from '../database/prisma.service.js';
 import { TaskAAnalysisService, type AnalyzedMention } from './task-a-analysis.service.js';
 import type { ImportBatchDto, ReviewFindingDto } from './task-a.dto.js';
-import { ASPECT_BY_CODE, TASK_A_PIPELINE_VERSION, TASK_A_PROMPT_VERSION } from './task-a.constants.js';
+import { ASPECT_BY_CODE, TASK_A_PIPELINE_VERSION, TASK_A_PROMPT_VERSION, TASK_A_SCHEMA_VERSION } from './task-a.constants.js';
+import { buildFindingSummary, buildFindingTitle, consolidateMentions } from './consolidation.js';
+import { validateFeedbackReferences } from './reference-validator.js';
+import { TASK_A_PROMPT_FINGERPRINT } from './prompts/extraction-v2.js';
+import { withAnalysisRetry } from './retry-handler.js';
+import { approvedFeedbackFindingSchema } from '@feedbacktrace/contracts';
+import type { TaskABatchQueryDto, TaskAFindingQueryDto } from './task-a.query.dto.js';
 
 @Injectable()
 export class TaskAService {
@@ -20,19 +27,26 @@ export class TaskAService {
   async importCsv(buffer: Buffer, filename: string, body: ImportBatchDto, userId: number) {
     let records;
     try {
-      records = parseFeedbackCsv(buffer);
+      records = parseFeedbackCsv(buffer).map((record) => ({
+        ...record,
+        normalizedText: normalizeFeedbackText(record.commentText),
+      }));
     } catch (error) {
       throw new BadRequestException(error instanceof Error ? error.message : 'The uploaded CSV is invalid.');
     }
 
     const allowProposedAspects = body.allowProposedAspects === true || String(body.allowProposedAspects) === 'true';
     const maxAspectsPerFeedback = Math.min(10, Math.max(1, body.maxAspectsPerFeedback ?? 5));
+    const initialJobId = 'task-a-batch-' + randomUUID();
     const batch = await this.prisma.feedbackBatch.create({
       data: {
         batchCode: 'BATCH-' + randomUUID().slice(0, 12).toUpperCase(),
+        aiJobId: initialJobId,
         title: body.title || filename.replace(/\.csv$/i, ''),
         source: body.source || 'csv_import',
         createdBy: userId,
+        status: 'queueing',
+        stats: { totalFeedbacks: records.length, processedFeedbacks: 0, progressPercent: 0 },
         options: { allowProposedAspects, maxAspectsPerFeedback },
         records: { createMany: { data: records } },
       },
@@ -40,18 +54,37 @@ export class TaskAService {
     });
 
     const job = await this.queue.add('analyze-batch', { batchId: batch.id }, {
-      jobId: 'task-a-batch-' + batch.id,
+      jobId: initialJobId,
       attempts: 3,
       backoff: { type: 'exponential', delay: 15000 },
       removeOnComplete: 500,
       removeOnFail: 1000,
-    });
-    await this.prisma.feedbackBatch.update({
-      where: { id: batch.id },
-      data: { aiJobId: String(job.id), status: 'pending' },
+    }).catch(async () => {
+      await this.prisma.feedbackBatch.update({
+        where: { id: batch.id },
+        data: {
+          status: 'failed',
+          errorMessage: 'Analysis could not be queued. Retry analysis from the batch page.',
+          finishedAt: new Date(),
+        },
+      });
+      return null;
     });
 
-    return { batchId: batch.id, batchCode: batch.batchCode, status: 'pending', feedbackCount: batch._count.records, jobId: String(job.id) };
+    if (!job) {
+      return {
+        batchId: batch.id, batchCode: batch.batchCode, status: 'failed',
+        feedbackCount: batch._count.records,
+        queueError: 'The CSV was imported, but the analysis job could not be queued. Retry it from the batch page.',
+      };
+    }
+
+    await this.prisma.feedbackBatch.updateMany({
+      where: { id: batch.id, status: 'queueing' },
+      data: { status: 'pending' },
+    });
+    const latest = await this.prisma.feedbackBatch.findUnique({ where: { id: batch.id } });
+    return { batchId: batch.id, batchCode: batch.batchCode, status: latest?.status ?? 'pending', feedbackCount: batch._count.records, jobId: String(job.id) };
   }
 
   async enqueueBatch(batchId: number) {
@@ -60,24 +93,113 @@ export class TaskAService {
     if (await this.prisma.findingReview.count({ where: { finding: { batchId } } })) {
       throw new ConflictException('A batch with reviewed findings cannot be re-analysed.');
     }
-    const job = await this.queue.add('analyze-batch', { batchId }, {
-      jobId: 'task-a-batch-' + batchId + '-' + Date.now(),
-      attempts: 3,
-      backoff: { type: 'exponential', delay: 15000 },
+
+    if (batch.status === 'queueing') {
+      const existingQueueingJob = batch.aiJobId ? await this.queue.getJob(batch.aiJobId) : null;
+      if (existingQueueingJob) {
+        const state = await existingQueueingJob.getState();
+        if (['waiting', 'active', 'delayed', 'waiting-children', 'prioritized'].includes(state)) {
+          return { batchId, jobId: String(existingQueueingJob.id), status: 'queueing', alreadyQueued: true };
+        }
+      }
+      const queueClaimAgeMs = Date.now() - new Date(batch.updatedAt).getTime();
+      if (queueClaimAgeMs < 60_000) {
+        return { batchId, jobId: batch.aiJobId, status: 'queueing', alreadyQueued: true };
+      }
+      // A stale claim is safe to replace: the intended job ID is stored before Queue.add.
+    }
+    if (batch.status === 'pending' || batch.status === 'processing') {
+      const existingJob = batch.aiJobId ? await this.queue.getJob(batch.aiJobId) : null;
+      if (existingJob) {
+        const state = await existingJob.getState();
+        if (['waiting', 'active', 'delayed', 'waiting-children', 'prioritized'].includes(state)) {
+          return { batchId, jobId: String(existingJob.id), status: batch.status, alreadyQueued: true };
+        }
+      }
+    }
+
+    // Move into a distinct queueing state before contacting Redis. Only one
+    // concurrent staff request can win this compare-and-set transition.
+    const claimed = await this.prisma.feedbackBatch.updateMany({
+      where: { id: batchId, updatedAt: batch.updatedAt, status: batch.status },
+      data: { status: 'queueing', errorMessage: null },
     });
-    await this.prisma.feedbackBatch.update({
-      where: { id: batchId },
-      data: { aiJobId: String(job.id), status: 'pending', errorMessage: null },
+    if (!claimed.count) {
+      const latest = await this.prisma.feedbackBatch.findUnique({ where: { id: batchId } });
+      if (latest && ['queueing', 'pending', 'processing'].includes(latest.status)) {
+        return { batchId, jobId: latest.aiJobId, status: latest.status, alreadyQueued: true };
+      }
+      throw new ConflictException('The batch changed while a retry was being queued. Refresh and try again.');
+    }
+
+    const retryJobId = 'task-a-batch-' + batchId + '-' + randomUUID();
+    const jobIdSaved = await this.prisma.feedbackBatch.updateMany({
+      where: { id: batchId, status: 'queueing' },
+      data: { aiJobId: retryJobId },
     });
-    return { batchId, jobId: String(job.id), status: 'pending' };
+    if (!jobIdSaved.count) {
+      const latest = await this.prisma.feedbackBatch.findUnique({ where: { id: batchId } });
+      if (latest && ['queueing', 'pending', 'processing'].includes(latest.status)) {
+        return { batchId, jobId: latest.aiJobId, status: latest.status, alreadyQueued: true };
+      }
+      throw new ConflictException('The batch changed before the retry job ID could be saved.');
+    }
+
+    let job: Awaited<ReturnType<Queue['add']>>;
+    try {
+      job = await this.queue.add('analyze-batch', { batchId }, {
+        jobId: retryJobId,
+        attempts: 3,
+        backoff: { type: 'exponential', delay: 15000 },
+        removeOnComplete: 500,
+        removeOnFail: 1000,
+      });
+    } catch (error) {
+      await this.prisma.feedbackBatch.updateMany({
+        where: { id: batchId, status: 'queueing' },
+        data: {
+          status: 'failed',
+          errorMessage: 'Analysis could not be queued. Check Redis and retry from the batch page.',
+          finishedAt: new Date(),
+        },
+      });
+      throw new ServiceUnavailableException('Analysis could not be queued. Check Redis and retry.');
+    }
+
+    await this.prisma.feedbackBatch.updateMany({
+      where: { id: batchId, status: 'queueing' },
+      data: { status: 'pending', errorMessage: null },
+    });
+    const latest = await this.prisma.feedbackBatch.findUnique({ where: { id: batchId } });
+    return { batchId, jobId: String(job.id), status: latest?.status ?? 'pending' };
   }
 
-  listBatches() {
-    return this.prisma.feedbackBatch.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-      include: { _count: { select: { records: true, findings: true } } },
-    });
+  async listBatches(query: TaskABatchQueryDto = new (class {
+    page = 1; pageSize = 20; search?: string; status?: string;
+  })()) {
+    const page = Math.max(1, query.page || 1);
+    const pageSize = Math.min(100, Math.max(1, query.pageSize || 20));
+    const where: Prisma.FeedbackBatchWhereInput = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.search ? {
+        OR: [
+          { batchCode: { contains: query.search, mode: 'insensitive' } },
+          { title: { contains: query.search, mode: 'insensitive' } },
+          { source: { contains: query.search, mode: 'insensitive' } },
+        ],
+      } : {}),
+    };
+    const [items, total] = await Promise.all([
+      this.prisma.feedbackBatch.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include: { _count: { select: { records: true, findings: true } } },
+      }),
+      this.prisma.feedbackBatch.count({ where }),
+    ]);
+    return { items, page, pageSize, total, totalPages: Math.ceil(total / pageSize) };
   }
 
   async getBatch(id: number) {
@@ -87,6 +209,49 @@ export class TaskAService {
     });
     if (!batch) throw new NotFoundException('Batch not found.');
     return batch;
+  }
+
+  async deleteBatch(id: number) {
+    const batch = await this.prisma.feedbackBatch.findUnique({
+      where: { id },
+      include: { _count: { select: { records: true, findings: true } } },
+    });
+    if (!batch) throw new NotFoundException('Batch not found.');
+
+    if (['queueing', 'pending', 'processing'].includes(batch.status)) {
+      throw new ConflictException('An active or queued batch cannot be deleted. Wait for analysis to finish first.');
+    }
+
+    const reviewCount = await this.prisma.findingReview.count({
+      where: { finding: { batchId: id } },
+    });
+    if (reviewCount > 0) {
+      throw new ConflictException('This batch contains staff-reviewed findings and cannot be deleted.');
+    }
+
+    if (batch.aiJobId) {
+      const job = await this.queue.getJob(batch.aiJobId);
+      if (job) {
+        const state = await job.getState();
+        if (['waiting', 'active', 'delayed', 'waiting-children', 'prioritized', 'paused'].includes(state)) {
+          throw new ConflictException('The batch still has a queued or running analysis job. Wait for it to finish before deleting.');
+        }
+        try {
+          await job.remove();
+        } catch {
+          throw new ServiceUnavailableException('The batch job could not be removed from Redis. Try again.');
+        }
+      }
+    }
+
+    await this.prisma.feedbackBatch.delete({ where: { id } });
+    return {
+      batchId: id,
+      batchCode: batch.batchCode,
+      deleted: true,
+      deletedRecords: batch._count.records,
+      deletedFindings: batch._count.findings,
+    };
   }
 
   async getBatchResults(id: number) {
@@ -124,16 +289,78 @@ export class TaskAService {
       batchCode: batch.batchCode,
       status: batch.status,
       stats: { totalFeedbacks: batch._count.records, analysed, skipped, failed, totalFindings: batch._count.findings },
+      progress: batch.stats,
+      errorMessage: batch.errorMessage,
       mentions,
     };
   }
 
-  listFindings() {
-    return this.prisma.consolidatedFinding.findMany({
-      orderBy: { createdAt: 'desc' },
-      take: 200,
-      include: { batch: { select: { id: true, batchCode: true, title: true } } },
+  async listFindings(query: TaskAFindingQueryDto = new (class {
+    page = 1; pageSize = 20; search?: string; reviewStatus?: string; aspectCode?: string;
+  })()) {
+    const page = Math.max(1, query.page || 1);
+    const pageSize = Math.min(100, Math.max(1, query.pageSize || 20));
+    const where: Prisma.ConsolidatedFindingWhereInput = {
+      ...(query.reviewStatus ? { reviewStatus: query.reviewStatus } : {}),
+      ...(query.aspectCode ? { aspectCode: query.aspectCode } : {}),
+      ...(query.search ? {
+        OR: [
+          { findingCode: { contains: query.search, mode: 'insensitive' } },
+          { issueTitle: { contains: query.search, mode: 'insensitive' } },
+          { issueSummary: { contains: query.search, mode: 'insensitive' } },
+          { aspectCode: { contains: query.search, mode: 'insensitive' } },
+        ],
+      } : {}),
+    };
+    const [items, total] = await Promise.all([
+      this.prisma.consolidatedFinding.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        include: { batch: { select: { id: true, batchCode: true, title: true } } },
+      }),
+      this.prisma.consolidatedFinding.count({ where }),
+    ]);
+    return { items, page, pageSize, total, totalPages: Math.ceil(total / pageSize) };
+  }
+
+  async getOverview() {
+    const [batches, feedbackRecords, findings, pendingReview, activeBatches] = await Promise.all([
+      this.prisma.feedbackBatch.count(),
+      this.prisma.feedbackRecord.count(),
+      this.prisma.consolidatedFinding.count(),
+      this.prisma.consolidatedFinding.count({ where: { reviewStatus: 'pending_review' } }),
+      this.prisma.feedbackBatch.count({ where: { status: { in: ['queueing', 'pending', 'processing'] } } }),
+    ]);
+    return { batches, feedbackRecords, findings, pendingReview, activeBatches };
+  }
+
+  async listApprovedFindingsForFormGeneration() {
+    const rows = await this.prisma.consolidatedFinding.findMany({
+      where: { reviewStatus: 'approved' },
+      orderBy: { reviewedAt: 'desc' },
+      take: 500,
+      select: {
+        findingCode: true,
+        reviewStatus: true,
+        aspectCode: true,
+        issueTitle: true,
+        issueSummary: true,
+        uniqueFeedbackCount: true,
+        sentimentDistribution: true,
+      },
     });
+    const findings = rows.map((row) => approvedFeedbackFindingSchema.parse({
+      findingId: row.findingCode,
+      reviewStatus: row.reviewStatus,
+      aspectCode: row.aspectCode,
+      issueTitle: row.issueTitle,
+      issueSummary: row.issueSummary,
+      uniqueFeedbackCount: row.uniqueFeedbackCount,
+      sentimentDistribution: row.sentimentDistribution,
+    }));
+    return { contract: 'approvedFeedbackFindingSchema@1.0', count: findings.length, findings };
   }
 
   async getFinding(code: string) {
@@ -205,54 +432,130 @@ export class TaskAService {
     });
     if (!batch) throw new NotFoundException('Batch not found.');
     if (!batch.records.length) throw new BadRequestException('Batch contains no feedback.');
+    if (batch.status === 'completed') {
+      return { batchId, status: 'completed', alreadyCompleted: true, totalFeedbacks: batch.records.length };
+    }
+    if (batch.status === 'processing') {
+      return { batchId, status: 'processing', alreadyRunning: true, totalFeedbacks: batch.records.length };
+    }
     if (await this.prisma.findingReview.count({ where: { finding: { batchId } } })) {
       throw new ConflictException('A batch with reviewed findings cannot be re-analysed.');
     }
 
-    await this.prisma.feedbackBatch.update({
-      where: { id: batchId },
-      data: { status: 'processing', startedAt: new Date(), errorMessage: null },
+    const claimed = await this.prisma.feedbackBatch.updateMany({
+      where: { id: batchId, status: { in: ['queueing', 'pending', 'failed', 'partially_completed'] } },
+      data: {
+        status: 'processing',
+        startedAt: new Date(),
+        finishedAt: null,
+        errorMessage: null,
+        stats: {
+          totalFeedbacks: batch.records.length,
+          processedFeedbacks: 0,
+          analyzedFeedbacks: 0,
+          skippedFeedbacks: 0,
+          failedFeedbacks: 0,
+          progressPercent: 0,
+        } as Prisma.InputJsonValue,
+      },
     });
+    if (!claimed.count) {
+      const latest = await this.prisma.feedbackBatch.findUnique({ where: { id: batchId } });
+      if (latest?.status === 'completed') {
+        return { batchId, status: 'completed', alreadyCompleted: true, totalFeedbacks: batch.records.length };
+      }
+      if (latest?.status === 'processing') {
+        return { batchId, status: 'processing', alreadyRunning: true, totalFeedbacks: batch.records.length };
+      }
+      throw new ConflictException('Batch status changed before the worker could claim it.');
+    }
 
+    try {
     const options = (batch.options ?? {}) as { allowProposedAspects?: boolean; maxAspectsPerFeedback?: number };
     const results: Array<{
       recordId: number; feedbackId: string; commentText: string; status: string;
       mentions: AnalyzedMention[]; qualityFlags: string[]; error?: string; modelId?: string;
     }> = [];
 
+    const persistProgress = async () => {
+      const analyzedFeedbacks = results.filter((item) => item.status === 'analyzed').length;
+      const skippedFeedbacks = results.filter((item) => item.status === 'skipped').length;
+      const failedFeedbacks = results.filter((item) => item.status === 'failed').length;
+      await this.prisma.feedbackBatch.update({
+        where: { id: batchId },
+        data: {
+          stats: {
+            totalFeedbacks: batch.records.length,
+            processedFeedbacks: results.length,
+            analyzedFeedbacks,
+            skippedFeedbacks,
+            failedFeedbacks,
+            progressPercent: Math.round((results.length / batch.records.length) * 100),
+          } as Prisma.InputJsonValue,
+        },
+      });
+    };
+
     for (const record of batch.records) {
       if (!record.commentText.trim()) {
         results.push({ recordId: record.id, feedbackId: record.feedbackId, commentText: record.commentText, status: 'skipped', mentions: [], qualityFlags: ['empty_comment'] });
+        await persistProgress();
         continue;
       }
       try {
-        const analyzed = await this.analysis.analyzeComment(record.commentText, {
-          allowProposedAspects: options.allowProposedAspects ?? false,
-          maxAspects: options.maxAspectsPerFeedback ?? 5,
-          languageHint: record.languageHint ?? undefined,
-        });
+        let analysisAttempts = 0;
+        const analyzed = await withAnalysisRetry(
+          async (attempt) => {
+            analysisAttempts += 1;
+            const analyzed = await this.analysis.analyzeComment(record.commentText, {
+              allowProposedAspects: options.allowProposedAspects ?? false,
+              maxAspects: options.maxAspectsPerFeedback ?? 5,
+              languageHint: record.languageHint ?? undefined,
+            });
+            const evidenceFailed = analyzed.qualityFlags.includes('invalid_evidence')
+              || analyzed.qualityFlags.includes('missing_evidence');
+            if (evidenceFailed && attempt < 2) {
+              throw new Error('LLM evidence did not pass source validation; retrying this feedback record.');
+            }
+            return analyzed;
+          },
+          {
+            attempts: 2,
+            delayMs: 100,
+            shouldRetry: (error) => error instanceof Error
+              && !error.message.includes('GROQ_API_KEY is not configured'),
+          },
+        );
+        if (analysisAttempts > 1) analyzed.qualityFlags.push('analysis_retried');
         results.push({
           recordId: record.id, feedbackId: record.feedbackId, commentText: record.commentText,
           status: 'analyzed', mentions: analyzed.mentions, qualityFlags: analyzed.qualityFlags, modelId: analyzed.modelId,
         });
+        await persistProgress();
       } catch (error) {
         results.push({
           recordId: record.id, feedbackId: record.feedbackId, commentText: record.commentText,
           status: 'failed', mentions: [], qualityFlags: ['analysis_failed'],
           error: error instanceof Error ? error.message : 'Unknown analysis error',
         });
+        await persistProgress();
       }
     }
 
-    const groups = new Map<string, Array<{ recordId: number; feedbackId: string; mention: AnalyzedMention }>>();
-    for (const result of results) {
-      for (const mention of result.mentions) {
-        const key = mention.aspectCode + '::' + mention.reasonCategory;
-        const group = groups.get(key) ?? [];
-        group.push({ recordId: result.recordId, feedbackId: result.feedbackId, mention });
-        groups.set(key, group);
-      }
+    // A mention without at least one verified quote cannot support a finding.
+    const eligibleMentions = results.flatMap((result) =>
+      result.mentions
+        .filter((mention) => mention.evidence.some((evidence) => evidence.status === 'valid'))
+        .map((mention) => ({ recordId: result.recordId, feedbackId: result.feedbackId, mention })),
+    );
+    const references = validateFeedbackReferences(
+      batch.records.map((record) => ({ recordId: record.id, feedbackId: record.feedbackId })),
+      eligibleMentions.map(({ recordId, feedbackId }) => ({ recordId, feedbackId })),
+    );
+    if (references.some((reference) => !reference.valid)) {
+      throw new Error('Finding consolidation contains a feedback reference outside its source batch.');
     }
+    const consolidatedGroups = consolidateMentions(eligibleMentions);
 
     try {
       await this.prisma.$transaction(async (tx) => {
@@ -272,7 +575,7 @@ export class TaskAService {
               modelId: result.modelId,
               promptVersion: TASK_A_PROMPT_VERSION,
               pipelineVersion: TASK_A_PIPELINE_VERSION,
-              schemaVersion: '1.0',
+              schemaVersion: TASK_A_SCHEMA_VERSION,
               qualityFlags: result.qualityFlags as Prisma.InputJsonValue,
               errorMessage: result.error,
               aspectMentions: {
@@ -302,38 +605,29 @@ export class TaskAService {
           });
         }
 
-        for (const group of groups.values()) {
-          const counts = { positive: 0, negative: 0, neutral: 0, mixed: 0 };
-          for (const item of group) counts[item.mention.sentiment] += 1;
-          const dominant = Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'neutral';
-          const findingType = dominant === 'positive' ? 'service_strength' : dominant === 'negative' ? 'service_weakness' : dominant === 'mixed' ? 'mixed' : 'observation';
-          const first = group[0];
-          const aspect = ASPECT_BY_CODE.get(first.mention.aspectCode);
-          const feedbackIds = [...new Set(group.map((item) => item.feedbackId))];
-          const descriptions = [...new Set(group.map((item) => item.mention.reasonDescription).filter((value): value is string => Boolean(value)))];
+        for (const group of consolidatedGroups) {
+          const aspect = ASPECT_BY_CODE.get(group.aspectCode);
+          const first = group.items[0];
           const finding = await tx.consolidatedFinding.create({
             data: {
               batchId,
-              findingCode: 'FND-' + randomUUID().slice(0, 12).toUpperCase(),
-              aspectCode: first.mention.aspectCode,
-              proposedAspectLabel: first.mention.proposedAspectLabel,
-              reasonCategory: first.mention.reasonCategory,
-              findingType,
-              issueTitle: (aspect?.name ?? first.mention.proposedAspectLabel ?? first.mention.aspectCode) + ': ' + first.mention.reasonCategory.replaceAll('_', ' '),
-              issueSummary: descriptions.slice(0, 3).join(' ') || 'Feedback mentions ' + first.mention.reasonCategory.replaceAll('_', ' ') + '.',
-              uniqueFeedbackCount: feedbackIds.length,
-              mentionCount: group.length,
-              sentimentDistribution: counts,
-              minorityViews: group.filter((item) => item.mention.sentiment !== dominant).map((item) => ({
-                feedback_id: item.feedbackId,
-                sentiment: item.mention.sentiment,
-                summary: item.mention.reasonDescription ?? item.mention.reasonCategory,
-              })) as Prisma.InputJsonValue,
-              singleFeedbackSupport: feedbackIds.length === 1,
+              findingCode: 'FND-' + createHash('sha256').update(JSON.stringify([batchId, group.aspectCode, group.proposedAspectLabel, group.reasonType, group.reasonCategory])).digest('hex').slice(0, 12).toUpperCase(),
+              aspectCode: group.aspectCode,
+              proposedAspectLabel: group.proposedAspectLabel,
+              reasonCategory: group.reasonCategory,
+              reasonType: group.reasonType,
+              findingType: group.findingType,
+              issueTitle: buildFindingTitle(group, aspect?.name),
+              issueSummary: buildFindingSummary(group),
+              uniqueFeedbackCount: group.feedbackIds.length,
+              mentionCount: group.items.length,
+              sentimentDistribution: group.sentimentDistribution,
+              minorityViews: group.minorityViews as Prisma.InputJsonValue,
+              singleFeedbackSupport: group.feedbackIds.length === 1,
             },
           });
           await tx.findingFeedback.createMany({
-            data: [...new Set(group.map((item) => item.recordId))].map((feedbackRecordId) => ({ findingId: finding.id, feedbackRecordId })),
+            data: [...new Set(group.items.map((item) => item.recordId))].map((feedbackRecordId) => ({ findingId: finding.id, feedbackRecordId })),
           });
         }
 
@@ -354,17 +648,20 @@ export class TaskAService {
               provider: 'groq',
               modelId: models.join(','),
               promptVersion: TASK_A_PROMPT_VERSION,
+              promptFingerprint: TASK_A_PROMPT_FINGERPRINT,
               pipelineVersion: TASK_A_PIPELINE_VERSION,
-              schemaVersion: '1.0',
-              taxonomyVersion: '1.0',
+              schemaVersion: TASK_A_SCHEMA_VERSION,
+              taxonomyVersion: TASK_A_SCHEMA_VERSION,
               decoding: { temperature: 0, jsonMode: true, maxCompletionTokens: 4096 },
             },
             stats: {
               totalFeedbacks: results.length,
+              processedFeedbacks: results.length,
+              progressPercent: 100,
               analyzedFeedbacks: analyzedCount,
               skippedFeedbacks: skippedCount,
               failedFeedbacks: failedCount,
-              totalFindings: groups.size,
+              totalFindings: consolidatedGroups.length,
               validEvidenceCount: validEvidence,
               invalidEvidenceCount: evidenceTotal - validEvidence,
             },
@@ -382,6 +679,17 @@ export class TaskAService {
     const analysed = results.filter((item) => item.status === 'analyzed').length;
     const skipped = results.filter((item) => item.status === 'skipped').length;
     const failed = results.filter((item) => item.status === 'failed').length;
-    return { batchId, status: failed === results.length ? 'failed' : failed > 0 ? 'partially_completed' : 'completed', totalFeedbacks: results.length, analyzed: analysed, skipped, failed, findings: groups.size };
+    return { batchId, status: failed === results.length ? 'failed' : failed > 0 ? 'partially_completed' : 'completed', totalFeedbacks: results.length, analyzed: analysed, skipped, failed, findings: consolidatedGroups.length };
+    } catch (error) {
+      await this.prisma.feedbackBatch.updateMany({
+        where: { id: batchId, status: 'processing' },
+        data: {
+          status: 'failed',
+          errorMessage: error instanceof Error ? error.message.slice(0, 500) : 'Unexpected worker failure.',
+          finishedAt: new Date(),
+        },
+      });
+      throw error;
+    }
   }
 }

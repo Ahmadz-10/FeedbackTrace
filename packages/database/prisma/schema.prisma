@@ -142,6 +142,7 @@ model ConsolidatedFinding {
   aspectCode            String            @map("aspect_code") @db.VarChar(80)
   proposedAspectLabel   String?           @map("proposed_aspect_label") @db.VarChar(255)
   reasonCategory        String            @map("reason_category") @db.VarChar(80)
+  reasonType            String?           @map("reason_type") @db.VarChar(40)
   findingType           String            @map("finding_type") @db.VarChar(30)
   issueTitle            String            @map("issue_title") @db.VarChar(255)
   issueSummary          String            @map("issue_summary") @db.Text

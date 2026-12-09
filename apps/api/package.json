@@ -10,7 +10,8 @@
     "start:worker:dev": "nest start --watch --entryFile main.worker",
     "start:worker": "node dist/main.worker.js",
     "seed:staff": "tsx scripts/create-staff.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "evaluate": "tsx src/task-a/evaluation/run-evaluation.ts"
   },
   "dependencies": {
     "@feedbacktrace/contracts": "*",
