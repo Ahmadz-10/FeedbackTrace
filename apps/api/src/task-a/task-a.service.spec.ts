@@ -268,7 +268,7 @@ describe('Task A service orchestration', () => {
     });
   });
 
-  it('exports only approved findings in the shared Task B contract', async () => {
+  it('exports only staff-approved findings for adaptive form generation', async () => {
     const { service, prisma } = setup();
     prisma.consolidatedFinding.findMany.mockResolvedValueOnce([{
       findingCode: 'FND-APPROVED',
@@ -279,12 +279,12 @@ describe('Task A service orchestration', () => {
       uniqueFeedbackCount: 2,
       sentimentDistribution: { positive: 0, negative: 2, neutral: 0, mixed: 0 },
     }]);
-    const result = await service.listApprovedFindingsForTaskB();
+    const result = await service.listApprovedFindingsForFormGeneration();
     expect(prisma.consolidatedFinding.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { reviewStatus: 'approved' },
     }));
     expect(result).toMatchObject({
-      contract: 'taskAApprovedFindingSchema@1.0',
+      contract: 'approvedFeedbackFindingSchema@1.0',
       count: 1,
       findings: [{ findingId: 'FND-APPROVED', reviewStatus: 'approved', uniqueFeedbackCount: 2 }],
     });

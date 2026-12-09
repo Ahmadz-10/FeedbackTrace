@@ -7,7 +7,7 @@ import {
   REASON_CATEGORIES,
   analysisStatusSchema,
   aspectCodeSchema,
-  approvedFindingSchema,
+  approvedFeedbackFindingSchema,
   batchStatusSchema,
   feedbackCsvRowSchema,
   importBatchSchema,
@@ -83,7 +83,7 @@ describe('Task A shared Zod contracts', () => {
       sentimentDistribution: { positive: 0, negative: 1, neutral: 0, mixed: 0 },
     };
     expect(taskAApprovedFindingSchema.safeParse(approved).success).toBe(true);
-    expect(approvedFindingSchema.safeParse(approved).success).toBe(true);
+    expect(approvedFeedbackFindingSchema.safeParse(approved).success).toBe(true);
     expect(taskAApprovedFindingSchema.safeParse({ ...approved, reviewStatus: 'pending_review' }).success).toBe(false);
   });
 });
