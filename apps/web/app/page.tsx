@@ -409,17 +409,17 @@ export default function HomePage() {
             <button className="workflow-card" onClick={() => setPage('batches')}>
               <span className="workflow-number">01</span><span className="workflow-icon speech-icon">•••</span>
               <b>{t('analyzeFeedback')}</b><p>{language === 'id' ? 'AI mengidentifikasi aspek layanan, sentimen, dan alasan di balik masukan mahasiswa.' : 'AI identifies service aspects, sentiment, and the reasons behind student feedback.'}</p>
-              <span className="workflow-task student-feedback-intelligence">{t('studentFeedbackIntelligenceStudentIntelligence')}</span>
+              <span className="workflow-task student-feedback-intelligence">{t('studentFeedbackIntelligenceName')}</span>
             </button>
             <button className="workflow-card" onClick={() => setPage('findings')}>
               <span className="workflow-number">02</span><span className="workflow-icon chart-icon">↗</span>
               <b>{t('prioritizeServiceIssues')}</b><p>{t('prioritizeDescription')}</p>
-              <span className="workflow-task task-b">{t('taskBServicePrioritization')}</span>
+              <span className="workflow-task student-2-problem-identification">{t('student2ProblemIdentification')}</span>
             </button>
             <button className="workflow-card" onClick={() => setPage('forms')}>
               <span className="workflow-number">03</span><span className="workflow-icon idea-icon">✦</span>
               <b>{t('developRecommendations')}</b><p>{t('recommendationsDescription')}</p>
-              <span className="workflow-task task-b">{t('taskBDecisionIntelligence')}</span>
+              <span className="workflow-task student-1-adaptive-form-generation">{t('student1AdaptiveFormGeneration')}</span>
             </button>
           </div>
 
