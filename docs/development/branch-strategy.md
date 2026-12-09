@@ -42,13 +42,12 @@ Student 2 uses the same pattern with their own branch. Open a pull request from 
 - Do not commit `.env`, credentials, real student comments, private university documents or identity mappings.
 - Merge migrations in timestamp order and test a clean database.
 
-## Historical branches
+## Consolidated archive
 
-Previous branches are retained as snapshots and must not be deleted as part of this refactor:
-- `feature/task-a-feedback-intelligence`
-- `feature/task-b-decision-intelligence`
-- `feature/nodejs-migration`
-- `develop` (if present)
-- `legacy/laravel-python` and other `legacy/*` branches
+The former Task A and Task B development histories are merged into the canonical historical branch:
 
-New work must use the active Student 1 / Student 2 branches above.
+- `archive/pre-student-split-task-a-task-b` — combined pre-Student-1/Student-2 Node.js snapshot. It contains the fuller Task A feedback-analysis engine and the Task B IPA / dashboard work, with both former branch heads preserved as merge parents.
+
+The original `feature/task-a-feedback-intelligence` and `feature/task-b-decision-intelligence` refs remain in GitHub as historical source pointers; they are not active work branches. Do not commit new development to them. The Laravel/Python `legacy/*` branches and older Node.js migration snapshots remain separate.
+
+New work must use `main` or the active Student 1 / Student 2 branches above.

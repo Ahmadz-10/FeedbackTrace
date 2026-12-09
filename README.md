@@ -56,7 +56,7 @@ apps/
     src/
       shared/                  # Shared Groq and embedding services
       auth/                    # Staff authentication and guards
-      task-a/                  # Existing feedback-analysis engine (Student 2)
+      task-a/                  # Student 2 Feedback Intelligence engine (legacy internal source path)
       form-builder/            # Student 1 implementation workspace
   web/
     app/                       # Shared staff dashboard
@@ -69,10 +69,11 @@ docs/
   architecture/
   development/
 demo/
+  student-2-feedback-intelligence/ # Student 2 synthetic sample CSVs and demo guide
 archive/
 ```
 
-The internal `task-a` source folder is retained temporarily to avoid a risky database/API rewrite of the tested analysis engine. Its public API is named `/api/v1/feedback-intelligence`. New development should use the research-component names in the docs and contracts.
+The API and user-facing module are named Student Feedback Intelligence (`/api/v1/feedback-intelligence`). The internal `apps/api/src/task-a/` source directory remains temporarily for compatibility with the existing tested implementation; do not use the old Task A name for new documentation or features. The root evaluation command is `npm run evaluate:student-2`. See the [Student 2 API guide](docs/nodejs/student-2-api.md), [evaluation guide](docs/nodejs/student-2-evaluation.md), and [shared contracts](docs/nodejs/student-2-contracts.md).
 
 ## Branch workflow
 
@@ -82,7 +83,7 @@ The internal `task-a` source folder is retained temporarily to avoid a risky dat
 
 Each student commits only to their own branch. Pull the latest `main` regularly, keep shared contract changes coordinated, and open a PR from the student branch into `main` when a segment passes its acceptance checks. Do not develop directly on `main`.
 
-The old `feature/task-a-feedback-intelligence`, `feature/task-b-decision-intelligence`, `develop` and `feature/nodejs-migration` references are retained as historical snapshots. The earlier Laravel/Python work remains under `legacy/*`. See [branch strategy](docs/development/branch-strategy.md) and [archive notes](archive/README.md).
+The pre-split Task A and Task B development histories are consolidated into the canonical archive branch `archive/pre-student-split-task-a-task-b`. The original branch tips remain available as merge parents for traceability, but are no longer active development targets. The earlier Laravel/Python work remains under `legacy/*`. See [branch strategy](docs/development/branch-strategy.md) and [archive notes](archive/README.md).
 
 ## Development progress
 

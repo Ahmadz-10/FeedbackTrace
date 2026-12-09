@@ -8,7 +8,7 @@
 
 <badge>Existing analysis foundation available · two-stage expansion still required</badge>
 
-The repository already contains a Node.js feedback-analysis engine with CSV import, privacy filtering, Groq-based aspect/sentiment/reason extraction, evidence/reference validation, deterministic consolidation, minority-view handling, staff review, synthetic evaluation fixtures, baseline utilities and a bilingual staff dashboard. The previous Task A branch passed its recorded Node.js CI run. However, the target annotated dataset, Problem Identification / target criteria, follow-up analysis linkage, cross-group comparison and full integrated two-stage evaluation are not yet complete. A passing code build is not equivalent to validated research performance.
+The repository already contains a Node.js feedback-analysis engine with CSV import, privacy filtering, Groq-based aspect/sentiment/reason extraction, evidence/reference validation, deterministic consolidation, minority-view handling, staff review, synthetic evaluation fixtures, baseline utilities and a bilingual staff dashboard. The pre-split feedback-analysis implementation passed its recorded Node.js CI run. However, the target annotated dataset, Problem Identification / target criteria, follow-up analysis linkage, cross-group comparison and full integrated two-stage evaluation are not yet complete. A passing code build is not equivalent to validated research performance.
 
 ## Segment checklist
 

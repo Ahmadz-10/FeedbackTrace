@@ -88,9 +88,9 @@ jobs:
           grep -q "FeedbackTrace" /tmp/feedbacktrace-dashboard.html
       - name: Run API unit tests
         run: npm test
-      - name: Run Student 2 feedback-analysis evaluation smoke test
+      - name: Run Student 2 feedback-intelligence evaluation smoke test
         run: >-
-          npm run evaluate:task-a --
+          npm run evaluate:student-2 --
           --train src/task-a/evaluation/fixtures/train.synthetic.jsonl
           --test src/task-a/evaluation/fixtures/test.synthetic.jsonl
           --predictions src/task-a/evaluation/fixtures/predictions.synthetic.jsonl

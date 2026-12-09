@@ -24,6 +24,8 @@ The following existing components remain in active use:
 - Shared GroqCloud inference service.
 - Feedback import, aspect/sentiment/reason analysis, evidence validation, consolidation, minority-feedback handling and staff review.
 
-## Historical branches
+## Consolidated pre-split project archive
 
-Old task branches and Laravel/Python branches are left untouched as historical snapshots. Do not force-push or delete them as part of this restructure.
+The former Task A and Task B Node.js development work is preserved together in the canonical branch `archive/pre-student-split-task-a-task-b`. This merge commit uses both former branch heads as parents and keeps the more complete feedback-analysis backend together with the old IPA module and its dashboard preview pages. The focused IPA source folder above preserves only the old IPA implementation inside the active repository; the branch archive preserves the entire previous application version.
+
+The original Task A and Task B branch refs remain as source pointers for traceability. They are not active development branches. Laravel/Python and other migration history remains under the existing `legacy/*` refs.

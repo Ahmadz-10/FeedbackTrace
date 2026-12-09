@@ -52,4 +52,4 @@ A segment is completed only when:
 
 The prototype targets Universitas Mercu Buana's academic-administration service context, focusing initially on Layanan Unit. Public EDOM/Layanan Unit context is a reference for instrument design, not a claim that the proposed form reproduces UMB's internal questionnaire. Synthetic data must be clearly labelled, and performance on synthetic data cannot be generalized to real students.
 
-IPA, university-document retrieval/RAG and automated service-improvement recommendations are not part of the new two-student workload. Their former code is retained under `archive/legacy-task-b-ipa/`.
+IPA, university-document retrieval/RAG and automated service-improvement recommendations are not part of the new two-student workload. Their focused source files are retained under `archive/legacy-task-b-ipa/`, while the complete pre-split Task A + Task B Node.js version is available on `archive/pre-student-split-task-a-task-b`.
