@@ -155,7 +155,7 @@ button { cursor: pointer; }
 .workflow-card>b { font-size:14px;letter-spacing:-.35px; }
 .workflow-card>p { color:#587397;font-size:10px;line-height:1.55;margin:7px 0 13px;max-width:280px; }
 .workflow-task { display:block;width:100%;margin-top:auto;padding:9px 8px;border-radius:10px;font-size:9px;line-height:1.35;font-weight:800; }
-.workflow-task.task-a { background:#c9e7ff;color:#09549a; }
+.workflow-task.student-feedback-intelligence { background:#c9e7ff;color:#09549a; }
 .workflow-task.task-b { background:#d4f1d1;color:#276e3b; }
 .value-strip { padding:19px 22px 18px;margin:0 0 23px;border:1px solid #c7e3ff;border-radius:16px;background:linear-gradient(110deg,#dceeff,#edf7ff);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px; }
 .value-strip h2 { grid-column:1/-1;text-align:center;margin:0 0 4px;color:#0e356e;font-size:17px;letter-spacing:-.4px; }

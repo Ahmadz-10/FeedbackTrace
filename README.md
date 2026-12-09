@@ -56,7 +56,7 @@ apps/
     src/
       shared/                  # Shared Groq and embedding services
       auth/                    # Staff authentication and guards
-      task-a/                  # Student 2 Feedback Intelligence engine (legacy internal source path)
+      student-feedback-intelligence/                  # Student 2 Feedback Intelligence engine (legacy internal source path)
       form-builder/            # Student 1 implementation workspace
   web/
     app/                       # Shared staff dashboard
@@ -73,7 +73,7 @@ demo/
 archive/
 ```
 
-The API and user-facing module are named Student Feedback Intelligence (`/api/v1/feedback-intelligence`). The internal `apps/api/src/task-a/` source directory remains temporarily for compatibility with the existing tested implementation; do not use the old Task A name for new documentation or features. The root evaluation command is `npm run evaluate:student-2`. See the [Student 2 API guide](docs/nodejs/student-2-api.md), [evaluation guide](docs/nodejs/student-2-evaluation.md), and [shared contracts](docs/nodejs/student-2-contracts.md).
+The API and user-facing module are named Student Feedback Intelligence (`/api/v1/feedback-intelligence`). The internal `apps/api/src/student-feedback-intelligence/` source directory remains temporarily for compatibility with the existing tested implementation; do not use the old Student 2 name for new documentation or features. The root evaluation command is `npm run evaluate:student-2`. See the [Student 2 API guide](docs/nodejs/student-2-api.md), [evaluation guide](docs/nodejs/student-2-evaluation.md), and [shared contracts](docs/nodejs/student-2-contracts.md).
 
 ## Branch workflow
 
@@ -83,7 +83,7 @@ The API and user-facing module are named Student Feedback Intelligence (`/api/v1
 
 Each student commits only to their own branch. Pull the latest `main` regularly, keep shared contract changes coordinated, and open a PR from the student branch into `main` when a segment passes its acceptance checks. Do not develop directly on `main`.
 
-The pre-split Task A and Task B development histories are consolidated into the canonical archive branch `archive/pre-student-split-task-a-task-b`. The original branch tips remain available as merge parents for traceability, but are no longer active development targets. The earlier Laravel/Python work remains under `legacy/*`. See [branch strategy](docs/development/branch-strategy.md) and [archive notes](archive/README.md).
+The pre-split Student 2 and Task B development histories are consolidated into the canonical archive branch `archive/pre-student-split-student-feedback-intelligence-task-b`. The original branch tips remain available as merge parents for traceability, but are no longer active development targets. The earlier Laravel/Python work remains under `legacy/*`. See [branch strategy](docs/development/branch-strategy.md) and [archive notes](archive/README.md).
 
 ## Development progress
 

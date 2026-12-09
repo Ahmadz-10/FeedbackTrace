@@ -5,10 +5,10 @@ import { QueueInfrastructureModule } from './queue/queue.module.js';
 import { SharedModule } from './shared/shared.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { HealthController } from './health.controller.js';
-import { TaskAModule } from './task-a/task-a.module.js';
+import { StudentFeedbackIntelligenceModule } from './student-feedback-intelligence/student-feedback-intelligence.module.js';
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true, envFilePath: ['../../.env', '.env'] }), DatabaseModule, QueueInfrastructureModule, SharedModule, AuthModule, TaskAModule],
+  imports: [ConfigModule.forRoot({ isGlobal: true, envFilePath: ['../../.env', '.env'] }), DatabaseModule, QueueInfrastructureModule, SharedModule, AuthModule, StudentFeedbackIntelligenceModule],
   controllers: [HealthController],
 })
 export class AppModule {}

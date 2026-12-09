@@ -4,7 +4,7 @@ All feedback-analysis routes are protected by JWT authentication and the staff g
 
 **API base path:** `/api/v1/feedback-intelligence`
 
-The existing implementation is retained internally under `apps/api/src/task-a/` for compatibility. That is an internal source-directory name only; new modules and documentation use Student Feedback Intelligence terminology.
+The API module, source directory, contracts, and UI are now named Student Feedback Intelligence. The analysis engine is owned by Student 2; the handoff is consumed by Student 1.
 
 ## Endpoints
 

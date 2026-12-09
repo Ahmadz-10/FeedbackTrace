@@ -4,7 +4,7 @@ Shared TypeScript/Zod contracts live in `packages/contracts`. Import schemas fro
 
 ## Analysis contracts
 
-The current analysis taxonomy and core schemas are defined in `packages/contracts/src/task-a.ts`. The file path and some TypeScript symbols retain their former Task A names for source compatibility. They currently define sentiment, aspect taxonomy, reason categories, review states, batch states, CSV import validation and finding structures.
+The current analysis taxonomy and core schemas are defined in `packages/contracts/src/student-feedback-intelligence.ts`. The file path and some TypeScript symbols retain their former Student 2 names for source compatibility. They currently define sentiment, aspect taxonomy, reason categories, review states, batch states, CSV import validation and finding structures.
 
 Sentiment labels: `positive`, `negative`, `neutral`, `mixed`.
 

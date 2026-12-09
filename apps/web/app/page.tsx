@@ -3,7 +3,7 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { api, getToken, setToken } from '@/lib/api';
 import { formatTranslation, translate, translateToken, type Language, type TranslationKey } from '@/lib/i18n';
-import { BatchTable, FindingTable, Pagination, Panel, Stat } from '@/components/task-a-workspace';
+import { BatchTable, FindingTable, Pagination, Panel, Stat } from '@/components/student-feedback-intelligence-workspace';
 import { FormBuilderWorkspace } from '@/components/form-builder-workspace';
 
 type User = { id: number; name: string; email: string; role: string };
@@ -409,7 +409,7 @@ export default function HomePage() {
             <button className="workflow-card" onClick={() => setPage('batches')}>
               <span className="workflow-number">01</span><span className="workflow-icon speech-icon">•••</span>
               <b>{t('analyzeFeedback')}</b><p>{language === 'id' ? 'AI mengidentifikasi aspek layanan, sentimen, dan alasan di balik masukan mahasiswa.' : 'AI identifies service aspects, sentiment, and the reasons behind student feedback.'}</p>
-              <span className="workflow-task task-a">{t('taskAStudentIntelligence')}</span>
+              <span className="workflow-task student-feedback-intelligence">{t('studentFeedbackIntelligenceStudentIntelligence')}</span>
             </button>
             <button className="workflow-card" onClick={() => setPage('findings')}>
               <span className="workflow-number">02</span><span className="workflow-icon chart-icon">↗</span>
@@ -435,7 +435,7 @@ export default function HomePage() {
           <Panel title={t('recentFindings')}><FindingTable findings={findings.slice(0, 6)} onSelect={openFinding} language={language} /></Panel>
         </>}
         {page === 'batches' && <>
-          <div className="page-heading"><div><p className="eyebrow">{t('taskAInputProcessing')}</p><h1>{t('feedbackBatches')}</h1><p className="muted">{t('uploadQueueDescription')}</p></div></div>
+          <div className="page-heading"><div><p className="eyebrow">{t('studentFeedbackIntelligenceInputProcessing')}</p><h1>{t('feedbackBatches')}</h1><p className="muted">{t('uploadQueueDescription')}</p></div></div>
           <Panel title={t('importFeedbackCsv')}>
             <form className="import-form" onSubmit={importBatch}>
               <label>{t('batchTitle')}<input value={batchTitle} onChange={(e) => setBatchTitle(e.target.value)} placeholder={t('batchTitlePlaceholder')} /></label>
@@ -456,7 +456,7 @@ export default function HomePage() {
         </>}
         {page === 'batch-detail' && selectedBatch && <>
           <div className="page-heading">
-            <div><p className="eyebrow">TASK A · {selectedBatch.batchCode}</p><h1>{selectedBatch.title || selectedBatch.batchCode}</h1><p className="muted">{t('batchStatus')}: {translateToken(selectedBatch.status, language)}</p></div>
+            <div><p className="eyebrow">STUDENT 2 · {selectedBatch.batchCode}</p><h1>{selectedBatch.title || selectedBatch.batchCode}</h1><p className="muted">{t('batchStatus')}: {translateToken(selectedBatch.status, language)}</p></div>
             <div className="actions">
               {['failed', 'partially_completed'].includes(selectedBatch.status) && <button className="primary" disabled={loading} onClick={() => retryBatch(selectedBatch.id)}>{t('retryAnalysis')}</button>}
               {!['queueing', 'pending', 'processing'].includes(selectedBatch.status) && <button className="danger" disabled={loading} onClick={() => void deleteBatch(selectedBatch)}>{t('deleteBatch')}</button>}
@@ -491,7 +491,7 @@ export default function HomePage() {
           </Panel>
         </>}
         {page === 'findings' && <>
-          <div className="page-heading"><div><p className="eyebrow">{t('taskAHumanValidation')}</p><h1>{t('findingReview')}</h1><p className="muted">{t('approvedEligible')}</p></div></div>
+          <div className="page-heading"><div><p className="eyebrow">{t('studentFeedbackIntelligenceHumanValidation')}</p><h1>{t('findingReview')}</h1><p className="muted">{t('approvedEligible')}</p></div></div>
           {selectedFinding && <Panel title={selectedFinding.findingCode}>
             <h3>{selectedFinding.issueTitle}</h3><p>{selectedFinding.issueSummary}</p>
             <p className="muted">{t('aspect')}: {translateToken(selectedFinding.aspectCode, language)} · {t('support')}: {selectedFinding.uniqueFeedbackCount} {t('feedback')} / {selectedFinding.mentionCount} {t('mentions')}</p>

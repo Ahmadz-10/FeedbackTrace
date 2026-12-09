@@ -23,11 +23,11 @@ Evidence offsets are zero-based JavaScript UTF-16 offsets with an exclusive end 
 
 ## Synthetic smoke-test fixtures
 
-The current fixtures remain at an internal legacy path:
+The current synthetic evaluation fixtures are located under the Student Feedback Intelligence source directory:
 
-- `apps/api/src/task-a/evaluation/fixtures/train.synthetic.jsonl`
-- `apps/api/src/task-a/evaluation/fixtures/test.synthetic.jsonl`
-- `apps/api/src/task-a/evaluation/fixtures/predictions.synthetic.jsonl`
+- `apps/api/src/student-feedback-intelligence/evaluation/fixtures/train.synthetic.jsonl`
+- `apps/api/src/student-feedback-intelligence/evaluation/fixtures/test.synthetic.jsonl`
+- `apps/api/src/student-feedback-intelligence/evaluation/fixtures/predictions.synthetic.jsonl`
 
 These fixtures test the evaluator's data contract and metrics. They are not representative research data and must not be reported as experimental performance.
 
@@ -36,10 +36,10 @@ These fixtures test the evaluator's data contract and metrics. They are not repr
 From the repository root:
 
 ```powershell
-npm run evaluate:student-2 -- --train src/task-a/evaluation/fixtures/train.synthetic.jsonl --test src/task-a/evaluation/fixtures/test.synthetic.jsonl --predictions src/task-a/evaluation/fixtures/predictions.synthetic.jsonl --out student-2-evaluation-smoke.json
+npm run evaluate:student-2 -- --train src/student-feedback-intelligence/evaluation/fixtures/train.synthetic.jsonl --test src/student-feedback-intelligence/evaluation/fixtures/test.synthetic.jsonl --predictions src/student-feedback-intelligence/evaluation/fixtures/predictions.synthetic.jsonl --out student-2-evaluation-smoke.json
 ```
 
-The CLI is named for Student 2, while the source fixture path still uses the legacy `task-a` directory. That internal path can be migrated separately after compatibility and test coverage are in place.
+The CLI, source directory, and fixture path now consistently use the Student 2 / Student Feedback Intelligence naming.
 
 For formal evaluation, use an approved, anonymized, manually labeled dataset. Split by respondent or source group to avoid leakage. Record dataset version, annotation guidance, model ID, prompt version, pipeline version, split strategy and evaluation date.
 
