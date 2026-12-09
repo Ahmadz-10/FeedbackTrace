@@ -255,33 +255,6 @@ export default function HomePage() {
     } finally { setLoading(false); }
   }
 
-  async function deleteBatch(batch: Batch) {
-    const confirmed = window.confirm(
-      formatTranslation(t('deleteConfirm'), { code: batch.batchCode }),
-    );
-    if (!confirmed) return;
-
-    setLoading(true); setError(''); setMessage('');
-    try {
-      const result = await api<{ deletedRecords: number; deletedFindings: number }>(
-        '/api/v1/task-a/batches/' + batch.id,
-        { method: 'DELETE' },
-      );
-      if (selectedBatch?.id === batch.id) {
-        setSelectedBatch(null);
-        setPage('batches');
-      }
-      setMessage(formatTranslation(t('deletedBatch'), {
-        code: batch.batchCode,
-        records: result.deletedRecords,
-        findings: result.deletedFindings,
-      }));
-      await loadWorkspace({ batchPage: 1 });
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('deleteFailed'));
-    } finally { setLoading(false); }
-  }
-
 
   if (!token || !user) {
     return <main className="login-shell">
@@ -437,7 +410,7 @@ export default function HomePage() {
             <div><b>{t('supportBetterDecisions')}</b><span>{t('clearImprovementDirection')}</span></div>
           </section>
 
-          <Panel title={t('latestFeedbackBatches')}><BatchTable batches={batches.slice(0, 6)} onSelect={openBatch} onDelete={deleteBatch} language={language} /></Panel>
+          <Panel title={t('latestFeedbackBatches')}><BatchTable batches={batches.slice(0, 6)} onSelect={openBatch} /></Panel>
           <Panel title={t('recentFindings')}><FindingTable findings={findings.slice(0, 6)} onSelect={openFinding} language={language} /></Panel>
         </>}
         {page === 'batches' && <>
@@ -456,7 +429,7 @@ export default function HomePage() {
               <label>{t('status')}<select value={batchStatus} onChange={(e) => setBatchStatus(e.target.value)}><option value="">{t('allStatuses')}</option><option value="queueing">{t('queueing')}</option><option value="pending">{t('pending')}</option><option value="processing">{t('processing')}</option><option value="completed">{t('completed')}</option><option value="partially_completed">{t('partial')}</option><option value="failed">{t('failed')}</option></select></label>
               <button className="primary" disabled={loading} onClick={() => void loadWorkspace({ batchPage: 1 })}>{t('applyFilters')}</button>
             </div>
-            <BatchTable batches={batches} onSelect={openBatch} onDelete={deleteBatch} language={language} />
+            <BatchTable batches={batches} onSelect={openBatch} />
             <Pagination page={batchPage} totalPages={batchTotalPages} total={batchTotal} onChange={(next) => void loadWorkspace({ batchPage: next })} language={language} />
           </Panel>
         </>}
@@ -465,7 +438,6 @@ export default function HomePage() {
             <div><p className="eyebrow">TASK A · {selectedBatch.batchCode}</p><h1>{selectedBatch.title || selectedBatch.batchCode}</h1><p className="muted">{t('batchStatus')}: {translateToken(selectedBatch.status, language)}</p></div>
             <div className="actions">
               {['failed', 'partially_completed'].includes(selectedBatch.status) && <button className="primary" disabled={loading} onClick={() => retryBatch(selectedBatch.id)}>{t('retryAnalysis')}</button>}
-              {!['queueing', 'pending', 'processing'].includes(selectedBatch.status) && <button className="danger" disabled={loading} onClick={() => void deleteBatch(selectedBatch)}>{t('deleteBatch')}</button>}
               <button onClick={() => { setSelectedBatch(null); setPage('batches'); }}>{t('backToBatches')}</button>
             </div>
           </div>

@@ -213,7 +213,6 @@ td small { font-size:9px;color:#8b9db4;margin-top:4px; }
 .actions { display:flex;gap:8px;margin-top:15px;flex-wrap:wrap; }
 .actions button:not(.primary):not(.danger) { border:1px solid #d7e4f1;background:white;border-radius:8px;padding:10px 14px;font-size:11px;color:#476381; }
 .link-button { border:0;background:none;color:#087bdc;font-weight:800;font-size:10px;cursor:pointer; }
-.link-button.delete-link { color:#c84754;margin-left:10px; }
 .result-json { margin-top:16px;background:#0a2854;color:#dbeafe;padding:16px;border-radius:9px;overflow:auto;font-size:10px;line-height:1.6; }
 .feedback-detail { padding:16px 0;border-bottom:1px solid #edf3f9; }
 .feedback-detail:last-child { border-bottom:0; }

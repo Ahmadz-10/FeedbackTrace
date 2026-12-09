@@ -7,6 +7,7 @@ on:
       - feature/nodejs-migration
       - feature/task-a-feedback-intelligence
       - feature/task-b-decision-intelligence
+      - archive/pre-student-split-task-a-task-b
     paths:
       - "apps/**"
       - "packages/**"
