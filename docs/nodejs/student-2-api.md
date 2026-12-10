@@ -18,6 +18,7 @@ The API module, source directory, contracts, and UI are now named Student Feedba
 | GET | `/batches/:id/results` | Source responses, analysis, evidence and findings |
 | GET | `/batches/:id/summary` | Processing counts and progress |
 | GET | `/batches/:id/problem-identification` | Approved findings with traceable follow-up target criteria |
+| GET | `/batches/:id/follow-up-assessment` | Follow-up response comparison linked to approved initial findings |
 | POST | `/batches/:id/analyze` | Queue or retry analysis |
 | DELETE | `/batches/:id` | Delete a batch and its related analysis |
 | GET | `/findings?page=1&pageSize=20&search=&reviewStatus=&aspectCode=` | Paginated findings |
@@ -31,9 +32,9 @@ Only findings with `reviewStatus = approved` are returned from the handoff endpo
 
 Required field: `comment_text`.
 
-Optional fields: `feedback_id`, `question_id`, `submitted_at`, `language_hint`, `response_stage`, `form_id`, `respondent_group`, `rating_score`, `rating_scale_min`, and `rating_scale_max`. Only `comment_text` is required. Rating values are stored as numeric survey metadata and are never sent to the language model.
+Optional fields: `feedback_id`, `question_id`, `submitted_at`, `language_hint`, `response_stage`, `form_id`, `respondent_group`, `rating_score`, `rating_scale_min`, and `rating_scale_max`, and `related_finding_code`. Only `comment_text` is required. Rating values are stored as numeric survey metadata and are never sent to the language model.
 
-Feedback IDs may be generated during import when the CSV contains only comments. Missing question IDs are represented as unavailable. `form_id` accepts `FORM-1`, `FORM-2A`, `FORM-2B`, and `FORM-2C`; `response_stage` accepts `initial` or `follow_up`. Stage is inferred from `form_id` when omitted, and conflicting stage/form combinations are rejected. `respondent_group` accepts the four shared respondent-group codes. When a score is supplied, the scale defaults to 1–5 unless `rating_scale_min` and `rating_scale_max` are provided; scores outside the declared range are rejected. Batch-level multipart metadata may include `surveyPeriod`, `serviceDomain`, and `taxonomyVersion`. The sample files in `demo/student-2-feedback-intelligence/` illustrate both a full structure and a comments-only structure.
+Feedback IDs may be generated during import when the CSV contains only comments. Missing question IDs are represented as unavailable. `form_id` accepts `FORM-1`, `FORM-2A`, `FORM-2B`, and `FORM-2C`; `response_stage` accepts `initial` or `follow_up`. Stage is inferred from `form_id` when omitted, and conflicting stage/form combinations are rejected. `respondent_group` accepts the four shared respondent-group codes. When a score is supplied, the scale defaults to 1–5 unless `rating_scale_min` and `rating_scale_max` are provided; scores outside the declared range are rejected. `related_finding_code` is optional and only valid for `follow_up` responses. When supplied, it must refer to an existing staff-approved finding. This allows Form 2A/2B/2C records to be traced back to their initial issue. Responses without this field remain imported and analyzed but appear as unlinked in the follow-up assessment. Batch-level multipart metadata may include `surveyPeriod`, `serviceDomain`, and `taxonomyVersion`. The sample files in `demo/student-2-feedback-intelligence/` illustrate both a full structure and a comments-only structure.
 
 ## Queue and persistence
 
@@ -48,6 +49,8 @@ PostgreSQL is the source of truth for batches, original comments, analysis resul
 5. Student 1 consumes only approved findings from `GET /api/v1/feedback-intelligence/findings/approved-for-form-generation`.
 
 The approved-finding handoff schema is `approvedFeedbackFindingSchema` in `packages/contracts/src/two-stage-feedback.ts`. Problem Identification also exposes `followUpTargetCriteriaSchema`-compatible criteria through the batch endpoint. Criteria are derived only from approved findings and observed initial-stage respondent-group metadata. Missing group metadata is reported instead of inventing target groups. Rating context is descriptive only; original questionnaire labels determine score meaning. Student 1 must still enforce deterministic eligibility, consent and distribution.
+
+The follow-up assessment endpoint compares Form 2 responses linked by `related_finding_code` with the approved initial finding. It reports per-group sentiment distributions, supporting evidence IDs, additional aspects and unlinked/unresolved responses. These are descriptive signals only: more positive feedback is not proof of resolution, and negative feedback does not establish causation.
 
 ## Local run
 
