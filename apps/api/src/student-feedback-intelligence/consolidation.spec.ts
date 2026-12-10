@@ -98,4 +98,36 @@ describe('Student 2 finding consolidation', () => {
     expect(buildFindingSummary(groups[0])).toBe('Supporting feedback: “negative evidence”');
     expect(buildFindingSummary(groups[0])).not.toContain('Parking spaces are limited.');
   });
+
+  it('groups paraphrased comments when their reviewed taxonomy identity matches', () => {
+    const groups = consolidateMentions([
+      input(1, 'F-1', 'negative', { reasonCategory: 'long_waiting_time', evidence: [{ quote: 'Menunggu terlalu lama', startChar: 0, endChar: 22, status: 'valid' }] }),
+      input(2, 'F-2', 'negative', { reasonCategory: 'long_waiting_time', evidence: [{ quote: 'Antrean tidak kunjung bergerak', startChar: 0, endChar: 30, status: 'valid' }] }),
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].feedbackIds).toEqual(['F-1', 'F-2']);
+    expect(groups[0].uniqueFeedbackCount ?? groups[0].feedbackIds.length).toBe(2);
+  });
+
+  it('keeps similar-looking issues separate when their reason categories differ', () => {
+    const groups = consolidateMentions([
+      input(1, 'F-1', 'negative', { reasonCategory: 'long_waiting_time' }),
+      input(2, 'F-2', 'negative', { reasonCategory: 'slow_or_no_response' }),
+    ]);
+    expect(groups).toHaveLength(2);
+    expect(groups.map((group) => group.reasonCategory).sort()).toEqual(['long_waiting_time', 'slow_or_no_response']);
+  });
+
+  it('collapses contradictory mentions from one feedback record to one mixed respondent view', () => {
+    const groups = consolidateMentions([
+      input(1, 'F-1', 'positive'),
+      input(1, 'F-1', 'negative'),
+    ]);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].feedbackIds).toEqual(['F-1']);
+    expect(groups[0].sentimentDistribution).toEqual({ positive: 0, negative: 0, neutral: 0, mixed: 1 });
+    expect(groups[0].dominantSentiment).toBe('mixed');
+  });
+
+
 });
