@@ -17,6 +17,7 @@ The API module, source directory, contracts, and UI are now named Student Feedba
 | GET | `/batches/:id` | Batch metadata and counts |
 | GET | `/batches/:id/results` | Source responses, analysis, evidence and findings |
 | GET | `/batches/:id/summary` | Processing counts and progress |
+| GET | `/batches/:id/problem-identification` | Approved findings with traceable follow-up target criteria |
 | POST | `/batches/:id/analyze` | Queue or retry analysis |
 | DELETE | `/batches/:id` | Delete a batch and its related analysis |
 | GET | `/findings?page=1&pageSize=20&search=&reviewStatus=&aspectCode=` | Paginated findings |
@@ -46,7 +47,7 @@ PostgreSQL is the source of truth for batches, original comments, analysis resul
 4. Student 1 owns form generation, deterministic respondent eligibility and distribution.
 5. Student 1 consumes only approved findings from `GET /api/v1/feedback-intelligence/findings/approved-for-form-generation`.
 
-The shared handoff schema is `approvedFeedbackFindingSchema` in `packages/contracts/src/two-stage-feedback.ts`.
+The approved-finding handoff schema is `approvedFeedbackFindingSchema` in `packages/contracts/src/two-stage-feedback.ts`. Problem Identification also exposes `followUpTargetCriteriaSchema`-compatible criteria through the batch endpoint. Criteria are derived only from approved findings and observed initial-stage respondent-group metadata. Missing group metadata is reported instead of inventing target groups. Rating context is descriptive only; original questionnaire labels determine score meaning. Student 1 must still enforce deterministic eligibility, consent and distribution.
 
 ## Local run
 
