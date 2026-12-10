@@ -70,6 +70,7 @@ model FeedbackRecord {
   responseStage  String?                @map("response_stage") @db.VarChar(20)
   formId         String?                @map("form_id") @db.VarChar(20)
   respondentGroup String?               @map("respondent_group") @db.VarChar(50)
+  relatedFindingCode String?             @map("related_finding_code") @db.VarChar(100)
   ratingScore    Float?                 @map("rating_score")
   ratingScaleMin Float?                 @map("rating_scale_min")
   ratingScaleMax Float?                 @map("rating_scale_max")
@@ -83,6 +84,7 @@ model FeedbackRecord {
   @@unique([batchId, feedbackId])
   @@index([questionId])
   @@index([responseStage, formId])
+  @@index([relatedFindingCode])
   @@map("feedback_records")
 }
 
