@@ -15,6 +15,7 @@ import { STUDENT_FEEDBACK_INTELLIGENCE_PROMPT_FINGERPRINT } from './prompts/extr
 import { withAnalysisRetry } from './retry-handler.js';
 import { approvedFeedbackFindingSchema } from '@feedbacktrace/contracts';
 import { buildProblemIdentification, type ProblemIdentificationFinding } from './problem-identification.js';
+import { buildFollowUpAssessment, type FollowUpAssessmentFinding, type FollowUpAssessmentRecord } from './follow-up-assessment.js';
 import type { StudentFeedbackIntelligenceBatchQueryDto, StudentFeedbackIntelligenceFindingQueryDto } from './student-feedback-intelligence.query.dto.js';
 
 @Injectable()
@@ -438,6 +439,69 @@ export class StudentFeedbackIntelligenceService {
       followUpCriteriaCount: items.filter((item) => item.targetCriteria !== null).length,
       items,
       note: 'Target groups are investigation suggestions based on linked initial responses. Student 1 remains responsible for deterministic eligibility, consent, and distribution.',
+    };
+  }
+
+  async getFollowUpAssessment(batchId: number) {
+    const batch = await this.prisma.feedbackBatch.findUnique({
+      where: { id: batchId },
+      select: { id: true, batchCode: true, title: true, surveyPeriod: true, serviceDomain: true },
+    });
+    if (!batch) throw new NotFoundException('Batch not found.');
+
+    const records = await this.prisma.feedbackRecord.findMany({
+      where: {
+        batchId,
+        OR: [
+          { responseStage: 'follow_up' },
+          { formId: { in: ['FORM-2A', 'FORM-2B', 'FORM-2C'] } },
+        ],
+      },
+      orderBy: { id: 'asc' },
+      select: {
+        feedbackId: true,
+        responseStage: true,
+        formId: true,
+        respondentGroup: true,
+        relatedFindingCode: true,
+        analysis: {
+          select: {
+            aspectMentions: {
+              select: {
+                aspectCode: true,
+                sentiment: true,
+                reasonCategory: true,
+                evidence: { select: { id: true, status: true } },
+              },
+            },
+          },
+        },
+      },
+    });
+    const codes = [...new Set(records
+      .map((record) => record.relatedFindingCode)
+      .filter((code): code is string => Boolean(code)))];
+    const initialFindings = codes.length
+      ? await this.prisma.consolidatedFinding.findMany({
+          where: { findingCode: { in: codes }, reviewStatus: 'approved' },
+          select: {
+            findingCode: true,
+            reviewStatus: true,
+            issueTitle: true,
+            issueSummary: true,
+            aspectCode: true,
+            findingType: true,
+            sentimentDistribution: true,
+            uniqueFeedbackCount: true,
+          },
+        })
+      : [];
+    return {
+      batch,
+      ...buildFollowUpAssessment(
+        records as unknown as FollowUpAssessmentRecord[],
+        initialFindings as unknown as FollowUpAssessmentFinding[],
+      ),
     };
   }
 
