@@ -27,6 +27,30 @@ type Finding = {
   findingType: string; reviewStatus: string; uniqueFeedbackCount: number; mentionCount: number;
   sentimentDistribution: Record<string, number>; minorityViews: Array<{ feedback_id?: string; sentiment?: string; summary?: string }>;
 };
+type ProblemIdentification = {
+  totalApprovedFindings: number;
+  followUpCriteriaCount: number;
+  items: Array<{
+    findingId: string;
+    issueTitle: string;
+    issueSummary: string;
+    aspectCode: string;
+    findingType: string;
+    status: string;
+    targetCriteria: {
+      findingIds: string[];
+      aspectCodes: string[];
+      targetGroups: string[];
+      rationale: string;
+      eligibilityDescription: string;
+    } | null;
+    sourceFeedbackIds: string[];
+    supportingEvidenceIds: number[];
+    respondentGroupCounts: Record<string, number>;
+  }>;
+  note: string;
+};
+
 type FollowUpAssessment = {
   totalFollowUpResponses: number;
   linkedAssessmentCount: number;
@@ -106,6 +130,7 @@ export default function HomePage() {
   const [selectedBatch, setSelectedBatch] = useState<BatchDetails | null>(null);
   const [selectedFinding, setSelectedFinding] = useState<FindingDetails | null>(null);
   const [selectedFollowUpAssessment, setSelectedFollowUpAssessment] = useState<FollowUpAssessment | null>(null);
+  const [selectedProblemIdentification, setSelectedProblemIdentification] = useState<ProblemIdentification | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editSummary, setEditSummary] = useState('');
   const [editNote, setEditNote] = useState('');
@@ -218,18 +243,20 @@ export default function HomePage() {
 
   function logout() {
     setToken(null); setTokenState(null); setUser(null);
-    setBatches([]); setFindings([]); setOverviewStats({ batches: 0, feedbackRecords: 0, findings: 0, pendingReview: 0, activeBatches: 0 }); setSelectedBatch(null); setSelectedFinding(null); setSelectedFollowUpAssessment(null);
+    setBatches([]); setFindings([]); setOverviewStats({ batches: 0, feedbackRecords: 0, findings: 0, pendingReview: 0, activeBatches: 0 }); setSelectedBatch(null); setSelectedFinding(null); setSelectedFollowUpAssessment(null); setSelectedProblemIdentification(null);
   }
 
   async function openBatch(batch: Batch) {
     setLoading(true); setError(''); setMessage('');
     try {
-      const [detail, followUpAssessment] = await Promise.all([
+      const [detail, followUpAssessment, problemIdentification] = await Promise.all([
         api<BatchDetails>('/api/v1/feedback-intelligence/batches/' + batch.id + '/results'),
         api<FollowUpAssessment>('/api/v1/feedback-intelligence/batches/' + batch.id + '/follow-up-assessment'),
+        api<ProblemIdentification>('/api/v1/feedback-intelligence/batches/' + batch.id + '/problem-identification'),
       ]);
       setSelectedBatch(detail);
       setSelectedFollowUpAssessment(followUpAssessment);
+      setSelectedProblemIdentification(problemIdentification);
       setPage('batch-detail');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('unableToLoadBatch'));
@@ -531,6 +558,24 @@ export default function HomePage() {
             <Stat label={tb('Avg. normalized scale position (0–100)', 'Rata-rata posisi skala ternormalisasi (0–100)')} value={selectedRatingSummary.count ? Math.round(selectedRatingSummary.normalizedTotal / selectedRatingSummary.count) : 0} />
           </div>
           {selectedRatingSummary.count > 0 && <p className="muted">{tb('The normalized average maps each declared rating range to 0–100 for display. It is not a satisfaction percentage. The meaning and direction of each score must be read from the original questionnaire labels.', 'Rata-rata ternormalisasi memetakan setiap rentang rating ke 0–100 untuk ditampilkan. Nilai ini bukan persentase kepuasan. Arti dan arah skor harus mengikuti label pada kuesioner asli.')}</p>}
+          {selectedProblemIdentification && selectedProblemIdentification.totalApprovedFindings > 0 && <Panel title={tb('Problem identification and follow-up criteria', 'Identifikasi masalah dan kriteria tindak lanjut')}>
+            <p className="muted">{tb('Only staff-approved findings are included. Target groups are derived from source responses and are suggestions for investigation, not contact authorization.', 'Hanya temuan yang telah disetujui staf yang ditampilkan. Kelompok sasaran diambil dari respons sumber dan merupakan saran investigasi, bukan izin untuk menghubungi responden.')}</p>
+            <div className="stat-grid">
+              <Stat label={tb('Approved findings', 'Temuan disetujui')} value={selectedProblemIdentification.totalApprovedFindings} />
+              <Stat label={tb('Follow-up criteria', 'Kriteria tindak lanjut')} value={selectedProblemIdentification.followUpCriteriaCount} />
+            </div>
+            {selectedProblemIdentification.items.map((item) => <article className="feedback-detail" key={item.findingId}>
+              <div className="evidence-heading"><b>{item.findingId} · {item.issueTitle}</b><span>{translateToken(item.findingType, language)}</span><span>{translateToken(item.status, language)}</span></div>
+              <p className="muted">{item.issueSummary}</p>
+              {item.targetCriteria ? <>
+                <p className="muted">{tb('Suggested investigation groups', 'Kelompok investigasi yang disarankan')}: {item.targetCriteria.targetGroups.map((group) => translateToken(group, language)).join(', ')}</p>
+                <p className="muted">{item.targetCriteria.rationale}</p>
+                <small className="muted">{item.targetCriteria.eligibilityDescription}</small>
+              </> : <p className="muted">{tb('No target criteria generated. Check respondent-group metadata or review the finding type.', 'Kriteria sasaran belum dibuat. Periksa metadata kelompok responden atau tinjau jenis temuan.')}</p>}
+              <small className="muted">{tb('Source feedback', 'Masukan sumber')}: {item.sourceFeedbackIds.join(', ') || '—'} · {tb('Evidence IDs', 'ID bukti')}: {item.supportingEvidenceIds.join(', ') || '—'}</small>
+            </article>)}
+            <p className="muted">{selectedProblemIdentification.note}</p>
+          </Panel>}
           {selectedFollowUpAssessment && selectedFollowUpAssessment.totalFollowUpResponses > 0 && <Panel title={tb('Follow-up assessment', 'Penilaian umpan balik lanjutan')}>
             <p className="muted">{tb('Responses are compared with the approved initial finding they reference. Sentiment is a descriptive signal, not proof that an issue was resolved.', 'Respons dibandingkan dengan temuan awal yang telah disetujui dan dirujuk. Sentimen merupakan sinyal deskriptif, bukan bukti bahwa masalah telah selesai.')}</p>
             {selectedFollowUpAssessment.linkedAssessments.map((assessment) => <article className="feedback-detail" key={assessment.initialFinding.findingCode}>
