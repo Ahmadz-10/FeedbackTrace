@@ -71,6 +71,27 @@ type FollowUpAssessment = {
   unresolvedLinks: { count: number; references: string[]; feedbackIds: string[] };
 };
 
+type IntegratedAssessment = {
+  initialBatch: { id: number; batchCode: string; title: string | null };
+  followUpBatch: { id: number; batchCode: string; title: string | null };
+  approvedInitialFindingCount: number;
+  proposedFollowUpCriteriaCount: number;
+  findingsWithCriteriaButNoLinkedResponses: string[];
+  totalFollowUpResponses: number;
+  responsesLinkedToSelectedInitialBatch: number;
+  responsesLinkedToOtherInitialFindings: number;
+  unlinkedFollowUpResponses: number;
+  unresolvedFindingReferences: number;
+  followUpLinkCoveragePercent: number | null;
+  comparedInitialFindings: Array<{
+    initialFinding: { findingCode: string; aspectCode: string };
+    followUpResponseCount: number;
+    additionalAspects: Array<{ aspectCode: string; uniqueFeedbackCount: number }>;
+  }>;
+  newlyObservedAspectCodes: string[];
+  notes: string[];
+};
+
 type FindingDetails = Finding & {
   feedbackLinks: Array<{ feedbackRecord: FeedbackRecord }>;
   reviews: Array<{ action: string; note: string | null; createdAt: string; reviewer: { name: string } | null }>;
@@ -131,6 +152,8 @@ export default function HomePage() {
   const [selectedFinding, setSelectedFinding] = useState<FindingDetails | null>(null);
   const [selectedFollowUpAssessment, setSelectedFollowUpAssessment] = useState<FollowUpAssessment | null>(null);
   const [selectedProblemIdentification, setSelectedProblemIdentification] = useState<ProblemIdentification | null>(null);
+  const [selectedIntegratedAssessment, setSelectedIntegratedAssessment] = useState<IntegratedAssessment | null>(null);
+  const [integratedFollowUpBatchId, setIntegratedFollowUpBatchId] = useState('');
   const [editTitle, setEditTitle] = useState('');
   const [editSummary, setEditSummary] = useState('');
   const [editNote, setEditNote] = useState('');
@@ -243,7 +266,7 @@ export default function HomePage() {
 
   function logout() {
     setToken(null); setTokenState(null); setUser(null);
-    setBatches([]); setFindings([]); setOverviewStats({ batches: 0, feedbackRecords: 0, findings: 0, pendingReview: 0, activeBatches: 0 }); setSelectedBatch(null); setSelectedFinding(null); setSelectedFollowUpAssessment(null); setSelectedProblemIdentification(null);
+    setBatches([]); setFindings([]); setOverviewStats({ batches: 0, feedbackRecords: 0, findings: 0, pendingReview: 0, activeBatches: 0 }); setSelectedBatch(null); setSelectedFinding(null); setSelectedFollowUpAssessment(null); setSelectedProblemIdentification(null); setSelectedIntegratedAssessment(null); setIntegratedFollowUpBatchId('');
   }
 
   async function openBatch(batch: Batch) {
@@ -257,6 +280,8 @@ export default function HomePage() {
       setSelectedBatch(detail);
       setSelectedFollowUpAssessment(followUpAssessment);
       setSelectedProblemIdentification(problemIdentification);
+      setSelectedIntegratedAssessment(null);
+      setIntegratedFollowUpBatchId('');
       setPage('batch-detail');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('unableToLoadBatch'));
@@ -274,6 +299,22 @@ export default function HomePage() {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('unableToLoadFinding'));
     } finally { setLoading(false); }
+  }
+
+  async function runIntegratedAssessment() {
+    if (!selectedBatch || !integratedFollowUpBatchId) return;
+    setLoading(true); setError(''); setMessage('');
+    try {
+      const result = await api<IntegratedAssessment>(
+        '/api/v1/feedback-intelligence/batches/' + selectedBatch.id
+          + '/integrated-assessment/' + encodeURIComponent(integratedFollowUpBatchId),
+      );
+      setSelectedIntegratedAssessment(result);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : tb('Unable to load integrated assessment.', 'Tidak dapat memuat penilaian terintegrasi.'));
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function importBatch(event: FormEvent) {
@@ -558,6 +599,30 @@ export default function HomePage() {
             <Stat label={tb('Avg. normalized scale position (0–100)', 'Rata-rata posisi skala ternormalisasi (0–100)')} value={selectedRatingSummary.count ? Math.round(selectedRatingSummary.normalizedTotal / selectedRatingSummary.count) : 0} />
           </div>
           {selectedRatingSummary.count > 0 && <p className="muted">{tb('The normalized average maps each declared rating range to 0–100 for display. It is not a satisfaction percentage. The meaning and direction of each score must be read from the original questionnaire labels.', 'Rata-rata ternormalisasi memetakan setiap rentang rating ke 0–100 untuk ditampilkan. Nilai ini bukan persentase kepuasan. Arti dan arah skor harus mengikuti label pada kuesioner asli.')}</p>}
+          {selectedBatch.records.some((record) => record.responseStage === 'initial' || record.formId === 'FORM-1') && batches.some((batch) => batch.id !== selectedBatch.id) && <Panel title={tb('Two-stage integrated assessment', 'Penilaian terintegrasi dua tahap')}>
+            <p className="muted">{tb('Choose a separately imported Form 2 batch to compare against this initial batch. Follow-up responses must reference an approved initial finding through related_finding_code.', 'Pilih batch Form 2 yang diimpor terpisah untuk dibandingkan dengan batch awal ini. Respons lanjutan harus merujuk temuan awal yang disetujui melalui related_finding_code.')}</p>
+            <div className="filter-row">
+              <label>{tb('Follow-up batch', 'Batch tindak lanjut')}
+                <select value={integratedFollowUpBatchId} onChange={(event) => setIntegratedFollowUpBatchId(event.target.value)}>
+                  <option value="">{tb('Select a batch', 'Pilih batch')}</option>
+                  {batches.filter((batch) => batch.id !== selectedBatch.id).map((batch) => <option value={String(batch.id)} key={batch.id}>{batch.batchCode} · {batch.title || batch._count.records + ' ' + t('records')}</option>)}
+                </select>
+              </label>
+              <button className="primary" disabled={loading || !integratedFollowUpBatchId} onClick={() => void runIntegratedAssessment()}>{tb('Compare two stages', 'Bandingkan dua tahap')}</button>
+            </div>
+            {selectedIntegratedAssessment && <div className="feedback-detail">
+              <div className="stat-grid">
+                <Stat label={tb('Approved initial findings', 'Temuan awal disetujui')} value={selectedIntegratedAssessment.approvedInitialFindingCount} />
+                <Stat label={tb('Follow-up responses', 'Respons lanjutan')} value={selectedIntegratedAssessment.totalFollowUpResponses} />
+                <Stat label={tb('Linked to this initial batch', 'Terhubung ke batch awal ini')} value={selectedIntegratedAssessment.responsesLinkedToSelectedInitialBatch} />
+                <Stat label={tb('Link coverage (%)', 'Cakupan tautan (%)')} value={selectedIntegratedAssessment.followUpLinkCoveragePercent ?? '—'} />
+              </div>
+              <p className="muted">{tb('Follow-up responses linked to other initial findings', 'Respons yang tertaut ke temuan awal lain')}: {selectedIntegratedAssessment.responsesLinkedToOtherInitialFindings} · {tb('Unlinked', 'Belum tertaut')}: {selectedIntegratedAssessment.unlinkedFollowUpResponses} · {tb('Unresolved references', 'Referensi tidak ditemukan')}: {selectedIntegratedAssessment.unresolvedFindingReferences}</p>
+              {selectedIntegratedAssessment.findingsWithCriteriaButNoLinkedResponses.length > 0 && <p className="muted">{tb('Approved findings with proposed criteria but no linked follow-up responses', 'Temuan dengan kriteria tindak lanjut tetapi belum memiliki respons tertaut')}: {selectedIntegratedAssessment.findingsWithCriteriaButNoLinkedResponses.join(', ')}</p>}
+              {selectedIntegratedAssessment.comparedInitialFindings.map((item) => <p className="muted" key={item.initialFinding.findingCode}>{item.initialFinding.findingCode} · {item.followUpResponseCount} {tb('responses', 'respons')}{item.additionalAspects.length ? ' · ' + tb('Additional aspects', 'Aspek tambahan') + ': ' + item.additionalAspects.map((aspect) => aspect.aspectCode).join(', ') : ''}</p>)}
+              <small className="muted">{selectedIntegratedAssessment.notes.join(' ')}</small>
+            </div>}
+          </Panel>}
           {selectedProblemIdentification && selectedProblemIdentification.totalApprovedFindings > 0 && <Panel title={tb('Problem identification and follow-up criteria', 'Identifikasi masalah dan kriteria tindak lanjut')}>
             <p className="muted">{tb('Only staff-approved findings are included. Target groups are derived from source responses and are suggestions for investigation, not contact authorization.', 'Hanya temuan yang telah disetujui staf yang ditampilkan. Kelompok sasaran diambil dari respons sumber dan merupakan saran investigasi, bukan izin untuk menghubungi responden.')}</p>
             <div className="stat-grid">
