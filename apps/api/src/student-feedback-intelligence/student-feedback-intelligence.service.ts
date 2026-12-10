@@ -14,6 +14,7 @@ import { validateFeedbackReferences } from './reference-validator.js';
 import { STUDENT_FEEDBACK_INTELLIGENCE_PROMPT_FINGERPRINT } from './prompts/extraction-v2.js';
 import { withAnalysisRetry } from './retry-handler.js';
 import { approvedFeedbackFindingSchema } from '@feedbacktrace/contracts';
+import { buildProblemIdentification, type ProblemIdentificationFinding } from './problem-identification.js';
 import type { StudentFeedbackIntelligenceBatchQueryDto, StudentFeedbackIntelligenceFindingQueryDto } from './student-feedback-intelligence.query.dto.js';
 
 @Injectable()
@@ -364,6 +365,63 @@ export class StudentFeedbackIntelligenceService {
       sentimentDistribution: row.sentimentDistribution,
     }));
     return { contract: 'approvedFeedbackFindingSchema@1.0', count: findings.length, findings };
+  }
+
+  async getProblemIdentification(batchId: number) {
+    const batch = await this.prisma.feedbackBatch.findUnique({
+      where: { id: batchId },
+      select: { id: true, batchCode: true, title: true, surveyPeriod: true, serviceDomain: true, taxonomyVersion: true },
+    });
+    if (!batch) throw new NotFoundException('Batch not found.');
+
+    const rows = await this.prisma.consolidatedFinding.findMany({
+      where: { batchId, reviewStatus: 'approved' },
+      orderBy: { reviewedAt: 'desc' },
+      select: {
+        findingCode: true,
+        reviewStatus: true,
+        aspectCode: true,
+        findingType: true,
+        issueTitle: true,
+        issueSummary: true,
+        uniqueFeedbackCount: true,
+        sentimentDistribution: true,
+        feedbackLinks: {
+          select: {
+            feedbackRecord: {
+              select: {
+                feedbackId: true,
+                responseStage: true,
+                formId: true,
+                respondentGroup: true,
+                ratingScore: true,
+                ratingScaleMin: true,
+                ratingScaleMax: true,
+                analysis: {
+                  select: {
+                    aspectMentions: {
+                      select: {
+                        aspectCode: true,
+                        evidence: { select: { id: true, status: true } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    });
+
+    const items = buildProblemIdentification(rows as unknown as ProblemIdentificationFinding[]);
+    return {
+      batch,
+      totalApprovedFindings: items.length,
+      followUpCriteriaCount: items.filter((item) => item.targetCriteria !== null).length,
+      items,
+      note: 'Target groups are investigation suggestions based on linked initial responses. Student 1 remains responsible for deterministic eligibility, consent, and distribution.',
+    };
   }
 
   async getFinding(code: string) {
