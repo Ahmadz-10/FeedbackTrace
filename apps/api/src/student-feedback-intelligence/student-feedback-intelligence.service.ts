@@ -36,6 +36,23 @@ export class StudentFeedbackIntelligenceService {
       throw new BadRequestException(error instanceof Error ? error.message : 'The uploaded CSV is invalid.');
     }
 
+    const relatedFindingCodes = [...new Set(records
+      .map((record) => record.relatedFindingCode)
+      .filter((code): code is string => Boolean(code)))];
+    if (relatedFindingCodes.length) {
+      const approvedFindings = await this.prisma.consolidatedFinding.findMany({
+        where: { findingCode: { in: relatedFindingCodes }, reviewStatus: 'approved' },
+        select: { findingCode: true },
+      });
+      const approvedCodes = new Set(approvedFindings.map((finding) => finding.findingCode));
+      const unknownOrUnapproved = relatedFindingCodes.filter((code) => !approvedCodes.has(code));
+      if (unknownOrUnapproved.length) {
+        throw new BadRequestException(
+          'Follow-up responses must reference existing staff-approved initial findings: ' + unknownOrUnapproved.join(', '),
+        );
+      }
+    }
+
     const allowProposedAspects = body.allowProposedAspects === true || String(body.allowProposedAspects) === 'true';
     const maxAspectsPerFeedback = Math.min(10, Math.max(1, body.maxAspectsPerFeedback ?? 5));
     const initialJobId = 'student-feedback-intelligence-batch-' + randomUUID();
