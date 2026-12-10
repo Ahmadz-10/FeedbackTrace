@@ -28,7 +28,7 @@ The repository already contains a Node.js feedback-analysis engine with CSV impo
 **Acceptance:** versioned synthetic dataset, annotation guide, split manifest and automated structural/privacy-provenance checks are present. Human double annotation, agreement measurement and adjudication remain outstanding; this dataset is not research ground truth.
 
 ### Segment 2 — Initial Feedback Intelligence
-**Status: Implemented foundation; evaluation on human-annotated data pending**
+**Status: Core implementation and automated tests complete; human-annotated evaluation pending**
 
 - [x] CSV import accepts comment text and can generate missing feedback IDs.
 - [x] Preprocessing preserves source text; privacy filtering runs before LLM submission.
@@ -36,10 +36,10 @@ The repository already contains a Node.js feedback-analysis engine with CSV impo
 - [x] Batch jobs are processed using BullMQ.
 - [x] Bind response metadata to stage, form ID, respondent group, survey period, service domain and taxonomy version.
 - [x] Extend CSV and orchestration regression tests for rating ranges, alternate scales, stage/form consistency, respondent-group codes, metadata persistence and separation of rating values from text-model input. Existing analysis tests cover multi-aspect, mixed/neutral output, empty text and unknown aspects.\n- [ ] Expand edge-case evaluation with a human-annotated development set, including negation and informal language.
-- [x] Persist optional rating scores and scale bounds alongside comments; display rating values in batch details and keep numeric ratings out of LLM text payloads.
+- [x] Persist optional rating scores and scale bounds alongside comments; display record ratings, rated-response count and normalized mean in batch details; keep numeric ratings out of LLM text payloads.
 - [ ] Confirm extraction reliability and result persistence against a human-annotated development set.
 
-**Acceptance:** each initial comment produces schema-valid aspect mentions with reason and evidence metadata; skipped/failed records are visible and do not disappear silently.
+**Automated verification:** GitHub Actions passed on commit `32aa4c219531adaaeeb1136f0b52f2046f8e60f1`, including Prisma client generation, PostgreSQL migration deployment, full workspace build, Next.js smoke test, dataset validation, API unit tests and Student 2 evaluation smoke test.\n\n**Acceptance:** each initial comment produces schema-valid aspect mentions with reason and evidence metadata; skipped/failed records are visible and do not disappear silently. Rating metadata is stored and shown separately from model-generated text analysis. Human-annotated reliability evaluation remains outstanding.
 
 ### Segment 3 — Consolidation and Evidence Traceability
 **Status: In progress; core mechanisms exist**
