@@ -18,7 +18,7 @@ type Mention = {
 type FeedbackRecord = {
   id: number; feedbackId: string; feedbackIdGenerated: boolean; questionId: string | null; commentText: string;
   submittedAt: string | null; responseStage: string | null; formId: string | null; respondentGroup: string | null;
-  ratingScore: number | null; ratingScaleMin: number | null; ratingScaleMax: number | null; qualityFlags: string[] | null;
+  ratingScore: number | null; ratingScaleMin: number | null; ratingScaleMax: number | null; relatedFindingCode: string | null; qualityFlags: string[] | null;
   analysis: { status: string; qualityFlags: string[] | null; modelId: string | null; errorMessage: string | null; aspectMentions: Mention[] } | null;
 };
 type BatchDetails = Batch & { records: FeedbackRecord[]; findings: Finding[] };
@@ -27,6 +27,26 @@ type Finding = {
   findingType: string; reviewStatus: string; uniqueFeedbackCount: number; mentionCount: number;
   sentimentDistribution: Record<string, number>; minorityViews: Array<{ feedback_id?: string; sentiment?: string; summary?: string }>;
 };
+type FollowUpAssessment = {
+  totalFollowUpResponses: number;
+  linkedAssessmentCount: number;
+  linkedAssessments: Array<{
+    initialFinding: { findingCode: string; issueTitle: string; issueSummary: string; aspectCode: string; findingType: string };
+    followUpResponseCount: number;
+    formCounts: Record<string, number>;
+    respondentGroupCounts: Record<string, { total: number; sentimentDistribution: Record<string, number>; unclassified: number }>;
+    sentimentDistribution: Record<string, number>;
+    unclassifiedResponseCount: number;
+    observedFollowUpSignal: string;
+    sourceFeedbackIds: string[];
+    supportingEvidenceIds: number[];
+    additionalAspects: Array<{ aspectCode: string; uniqueFeedbackCount: number; sentimentDistribution: Record<string, number> }>;
+    interpretation: string;
+  }>;
+  unlinkedFollowUp: { count: number; feedbackIds: string[] };
+  unresolvedLinks: { count: number; references: string[]; feedbackIds: string[] };
+};
+
 type FindingDetails = Finding & {
   feedbackLinks: Array<{ feedbackRecord: FeedbackRecord }>;
   reviews: Array<{ action: string; note: string | null; createdAt: string; reviewer: { name: string } | null }>;
@@ -85,6 +105,7 @@ export default function HomePage() {
   const [findingTotal, setFindingTotal] = useState(0);
   const [selectedBatch, setSelectedBatch] = useState<BatchDetails | null>(null);
   const [selectedFinding, setSelectedFinding] = useState<FindingDetails | null>(null);
+  const [selectedFollowUpAssessment, setSelectedFollowUpAssessment] = useState<FollowUpAssessment | null>(null);
   const [editTitle, setEditTitle] = useState('');
   const [editSummary, setEditSummary] = useState('');
   const [editNote, setEditNote] = useState('');
@@ -197,14 +218,18 @@ export default function HomePage() {
 
   function logout() {
     setToken(null); setTokenState(null); setUser(null);
-    setBatches([]); setFindings([]); setOverviewStats({ batches: 0, feedbackRecords: 0, findings: 0, pendingReview: 0, activeBatches: 0 }); setSelectedBatch(null); setSelectedFinding(null);
+    setBatches([]); setFindings([]); setOverviewStats({ batches: 0, feedbackRecords: 0, findings: 0, pendingReview: 0, activeBatches: 0 }); setSelectedBatch(null); setSelectedFinding(null); setSelectedFollowUpAssessment(null);
   }
 
   async function openBatch(batch: Batch) {
     setLoading(true); setError(''); setMessage('');
     try {
-      const detail = await api<BatchDetails>('/api/v1/feedback-intelligence/batches/' + batch.id + '/results');
+      const [detail, followUpAssessment] = await Promise.all([
+        api<BatchDetails>('/api/v1/feedback-intelligence/batches/' + batch.id + '/results'),
+        api<FollowUpAssessment>('/api/v1/feedback-intelligence/batches/' + batch.id + '/follow-up-assessment'),
+      ]);
       setSelectedBatch(detail);
+      setSelectedFollowUpAssessment(followUpAssessment);
       setPage('batch-detail');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('unableToLoadBatch'));
@@ -506,6 +531,19 @@ export default function HomePage() {
             <Stat label={tb('Avg. normalized scale position (0–100)', 'Rata-rata posisi skala ternormalisasi (0–100)')} value={selectedRatingSummary.count ? Math.round(selectedRatingSummary.normalizedTotal / selectedRatingSummary.count) : 0} />
           </div>
           {selectedRatingSummary.count > 0 && <p className="muted">{tb('The normalized average maps each declared rating range to 0–100 for display. It is not a satisfaction percentage. The meaning and direction of each score must be read from the original questionnaire labels.', 'Rata-rata ternormalisasi memetakan setiap rentang rating ke 0–100 untuk ditampilkan. Nilai ini bukan persentase kepuasan. Arti dan arah skor harus mengikuti label pada kuesioner asli.')}</p>}
+          {selectedFollowUpAssessment && selectedFollowUpAssessment.totalFollowUpResponses > 0 && <Panel title={tb('Follow-up assessment', 'Penilaian umpan balik lanjutan')}>
+            <p className="muted">{tb('Responses are compared with the approved initial finding they reference. Sentiment is a descriptive signal, not proof that an issue was resolved.', 'Respons dibandingkan dengan temuan awal yang telah disetujui dan dirujuk. Sentimen merupakan sinyal deskriptif, bukan bukti bahwa masalah telah selesai.')}</p>
+            {selectedFollowUpAssessment.linkedAssessments.map((assessment) => <article className="feedback-detail" key={assessment.initialFinding.findingCode}>
+              <div className="evidence-heading"><b>{assessment.initialFinding.findingCode} · {assessment.initialFinding.issueTitle}</b><span>{assessment.followUpResponseCount} {tb('follow-up responses', 'respons lanjutan')}</span><span>{translateToken(assessment.observedFollowUpSignal, language)}</span></div>
+              <p className="muted">{tb('Sentiment', 'Sentimen')}: {Object.entries(assessment.sentimentDistribution).map(([label, count]) => `${translateToken(label, language)} ${count}`).join(' · ')}</p>
+              <p className="muted">{tb('Respondent groups', 'Kelompok responden')}: {Object.entries(assessment.respondentGroupCounts).filter(([, group]) => group.total > 0).map(([group, value]) => `${translateToken(group, language)}: ${value.total}`).join(' · ') || tb('No group metadata', 'Tidak ada metadata kelompok')}</p>
+              {assessment.additionalAspects.length > 0 && <p className="muted">{tb('Additional aspects identified', 'Aspek tambahan yang ditemukan')}: {assessment.additionalAspects.map((item) => `${translateToken(item.aspectCode, language)} (${item.uniqueFeedbackCount})`).join(' · ')}</p>}
+              <small className="muted">{tb('Evidence IDs', 'ID bukti')}: {assessment.supportingEvidenceIds.join(', ') || '—'}</small>
+              <p className="muted">{assessment.interpretation}</p>
+            </article>)}
+            {selectedFollowUpAssessment.unlinkedFollowUp.count > 0 && <p className="muted">{tb('Unlinked follow-up responses', 'Respons lanjutan yang belum terhubung')}: {selectedFollowUpAssessment.unlinkedFollowUp.count}. {tb('They remain available in the batch but are not compared against an initial finding.', 'Respons tetap tersimpan di batch, tetapi belum dibandingkan dengan temuan awal.')}</p>}
+            {selectedFollowUpAssessment.unresolvedLinks.count > 0 && <p className="muted">{tb('Unresolved finding references', 'Referensi temuan yang tidak ditemukan')}: {selectedFollowUpAssessment.unresolvedLinks.count}</p>}
+          </Panel>}
           <Panel title={t('originalFeedbackAndEvidence')}>
             {selectedBatch.records.map((record) => <article className="feedback-detail" key={record.id}>
               <div className="evidence-heading"><b>{record.feedbackId}{record.feedbackIdGenerated ? ' · ' + t('generated') : ''}</b><span>{record.questionId ?? t('questionNotSupplied')}</span><span className={'status ' + (record.analysis?.status ?? 'pending')}>{translateToken(record.analysis?.status ?? 'pending', language)}</span></div>
@@ -515,6 +553,7 @@ export default function HomePage() {
                 <span>{tb('Respondent group', 'Kelompok responden')}: {record.respondentGroup ? translateToken(record.respondentGroup, language) : tb('Not supplied', 'Tidak dicantumkan')}</span>
                 {record.ratingScore !== null && <b>{tb('Rating score', 'Skor rating')}: {record.ratingScore} ({record.ratingScaleMin ?? 1}–{record.ratingScaleMax ?? 5})</b>}
               </div>
+              {record.relatedFindingCode && <p className="muted">{tb('Related initial finding', 'Temuan awal terkait')}: {record.relatedFindingCode}</p>}
               <p className="source-comment">{record.commentText || t('emptyComment')}</p>
               {record.analysis?.errorMessage && <p className="muted">{record.analysis.errorMessage}</p>}
               {record.analysis?.aspectMentions.map((mention, index) => <div className="mention-detail" key={record.id + '-' + index}>
