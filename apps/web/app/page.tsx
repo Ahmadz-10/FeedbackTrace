@@ -32,6 +32,17 @@ type FindingDetails = Finding & {
   reviews: Array<{ action: string; note: string | null; createdAt: string; reviewer: { name: string } | null }>;
 };
 
+function formLabel(formId: string | null, language: Language) {
+  const labels: Record<string, [string, string]> = {
+    'FORM-1': ['Initial survey (Form 1)', 'Survei awal (Form 1)'],
+    'FORM-2A': ['Follow-up survey (Form 2A)', 'Survei lanjutan (Form 2A)'],
+    'FORM-2B': ['Follow-up survey (Form 2B)', 'Survei lanjutan (Form 2B)'],
+    'FORM-2C': ['Follow-up survey (Form 2C)', 'Survei lanjutan (Form 2C)'],
+  };
+  if (!formId) return language === 'id' ? 'Tidak dicantumkan' : 'Not supplied';
+  return labels[formId]?.[language === 'id' ? 1 : 0] ?? formId;
+}
+
 function LanguageSwitcher({ language, onChange }: { language: Language; onChange: (language: Language) => void }) {
   return <label className="language-switcher">
     <span>{translate('language', language)}</span>
@@ -221,7 +232,9 @@ export default function HomePage() {
     try {
       const form = new FormData();
       form.set('file', csv);
-      if (batchTitle) form.set('title', batchTitle);
+      if (batchTitle.trim()) form.set('title', batchTitle.trim());
+      if (surveyPeriod.trim()) form.set('surveyPeriod', surveyPeriod.trim());
+      if (serviceDomain.trim()) form.set('serviceDomain', serviceDomain.trim());
       form.set('source', 'csv_import');
       const result = await api<{ batchCode: string; feedbackCount: number; status: string; queueError?: string }>('/api/v1/feedback-intelligence/batches', { method: 'POST', body: form });
       setMessage(result.status === 'failed'
@@ -454,7 +467,8 @@ export default function HomePage() {
               <label>{tb('Survey period', 'Periode survei')}<input value={surveyPeriod} onChange={(e) => setSurveyPeriod(e.target.value)} placeholder={tb('e.g. 2026/2027 Odd Semester', 'Contoh: 2026/2027 Ganjil')} maxLength={50} /></label>
               <label>{tb('Service domain', 'Domain layanan')}<input value={serviceDomain} onChange={(e) => setServiceDomain(e.target.value)} placeholder={tb('e.g. Layanan Unit', 'Contoh: Layanan Unit')} maxLength={120} /></label>
               <label>{t('csvFile')}<input type="file" accept=".csv,text/csv" onChange={(e) => setCsv(e.target.files?.[0] ?? null)} required /></label>
-              <p className="muted">{t('csvRequiredNote')} {tb('Optional CSV columns: rating_score, rating_scale_min, rating_scale_max, response_stage, form_id, respondent_group.', 'Kolom CSV opsional: rating_score, rating_scale_min, rating_scale_max, response_stage, form_id, respondent_group.')}</p>
+              <p className="muted">{t('csvRequiredNote')} {tb('Optional CSV columns: rating_score, rating_scale_min, rating_scale_max, response_stage, form_id, respondent_group. response_stage identifies initial/follow-up; form_id identifies Form 1 or Form 2A/2B/2C; respondent_group identifies the response group.', 'Kolom CSV opsional: rating_score, rating_scale_min, rating_scale_max, response_stage, form_id, respondent_group. response_stage menandai survei awal/lanjutan; form_id menunjukkan Form 1 atau Form 2A/2B/2C; respondent_group menunjukkan kelompok responden.')}</p>
+              <p className="muted">{tb('Survey period and service domain are optional batch-level context. Rating descriptions depend on the scale labels used in the original questionnaire.', 'Periode survei dan domain layanan merupakan informasi tambahan untuk satu batch. Arti rating mengikuti keterangan skala pada kuesioner asli.')}</p>
               <button className="primary" disabled={loading || !csv}>{loading ? t('importing') : t('importAndQueue')}</button>
             </form>
           </Panel>
@@ -489,12 +503,18 @@ export default function HomePage() {
             <Stat label={t('analyzed')} value={selectedBatch.records.filter((record) => record.analysis?.status === 'analyzed').length} />
             <Stat label={t('failedOrSkipped')} value={selectedBatch.records.filter((record) => ['failed', 'skipped'].includes(record.analysis?.status ?? '')).length} />
             <Stat label={tb('Rated responses', 'Respons dengan rating')} value={selectedRatingSummary.count} />
-            <Stat label={tb('Avg. normalized rating (%)', 'Rata-rata rating ternormalisasi (%)')} value={selectedRatingSummary.count ? Math.round(selectedRatingSummary.normalizedTotal / selectedRatingSummary.count) : 0} />
+            <Stat label={tb('Avg. normalized scale position (0–100)', 'Rata-rata posisi skala ternormalisasi (0–100)')} value={selectedRatingSummary.count ? Math.round(selectedRatingSummary.normalizedTotal / selectedRatingSummary.count) : 0} />
           </div>
+          {selectedRatingSummary.count > 0 && <p className="muted">{tb('The normalized average maps each declared rating range to 0–100 for display. It is not a satisfaction percentage. The meaning and direction of each score must be read from the original questionnaire labels.', 'Rata-rata ternormalisasi memetakan setiap rentang rating ke 0–100 untuk ditampilkan. Nilai ini bukan persentase kepuasan. Arti dan arah skor harus mengikuti label pada kuesioner asli.')}</p>}
           <Panel title={t('originalFeedbackAndEvidence')}>
             {selectedBatch.records.map((record) => <article className="feedback-detail" key={record.id}>
               <div className="evidence-heading"><b>{record.feedbackId}{record.feedbackIdGenerated ? ' · ' + t('generated') : ''}</b><span>{record.questionId ?? t('questionNotSupplied')}</span><span className={'status ' + (record.analysis?.status ?? 'pending')}>{translateToken(record.analysis?.status ?? 'pending', language)}</span></div>
-              <div className="evidence-heading"><span>{record.formId ? record.formId + ' · ' + translateToken(record.responseStage ?? '', language) : tb('Stage not supplied', 'Tahap tidak disertakan')}</span>{record.respondentGroup && <span>{translateToken(record.respondentGroup, language)}</span>}{record.ratingScore !== null && <b>{tb('Rating', 'Nilai')}: {record.ratingScore} ({record.ratingScaleMin ?? 1}–{record.ratingScaleMax ?? 5})</b>}</div>
+              <div className="evidence-heading">
+                <span>{tb('Stage', 'Tahap')}: {record.responseStage ? translateToken(record.responseStage, language) : tb('Not supplied', 'Tidak dicantumkan')}</span>
+                <span>{tb('Source form', 'Sumber formulir')}: {formLabel(record.formId, language)}</span>
+                <span>{tb('Respondent group', 'Kelompok responden')}: {record.respondentGroup ? translateToken(record.respondentGroup, language) : tb('Not supplied', 'Tidak dicantumkan')}</span>
+                {record.ratingScore !== null && <b>{tb('Rating score', 'Skor rating')}: {record.ratingScore} ({record.ratingScaleMin ?? 1}–{record.ratingScaleMax ?? 5})</b>}
+              </div>
               <p className="source-comment">{record.commentText || t('emptyComment')}</p>
               {record.analysis?.errorMessage && <p className="muted">{record.analysis.errorMessage}</p>}
               {record.analysis?.aspectMentions.map((mention, index) => <div className="mention-detail" key={record.id + '-' + index}>
