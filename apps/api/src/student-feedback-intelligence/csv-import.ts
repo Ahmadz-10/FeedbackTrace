@@ -19,6 +19,7 @@ export interface FeedbackCsvRecord {
   responseStage: FeedbackResponseStage | null;
   formId: string | null;
   respondentGroup: FeedbackRespondentGroup | null;
+  relatedFindingCode: string | null;
   ratingScore: number | null;
   ratingScaleMin: number | null;
   ratingScaleMax: number | null;
@@ -148,6 +149,14 @@ export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
       throw new Error('Invalid respondent_group in CSV row ' + line + '.');
     }
 
+    const relatedFindingCode = valueAt(row, 'related_finding_code').trim() || null;
+    if (relatedFindingCode && relatedFindingCode.length > 100) {
+      throw new Error('related_finding_code exceeds the 100-character limit in CSV row ' + line + '.');
+    }
+    if (relatedFindingCode && responseStage !== 'follow_up') {
+      throw new Error('related_finding_code is only allowed for follow-up responses in CSV row ' + line + '.');
+    }
+
     const ratingScore = optionalNumber(valueAt(row, 'rating_score'), 'rating_score', line);
     let ratingScaleMin = optionalNumber(valueAt(row, 'rating_scale_min'), 'rating_scale_min', line);
     let ratingScaleMax = optionalNumber(valueAt(row, 'rating_scale_max'), 'rating_scale_max', line);
@@ -175,6 +184,7 @@ export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
       responseStage,
       formId,
       respondentGroup: respondentGroup as FeedbackRespondentGroup | null,
+      relatedFindingCode,
       ratingScore,
       ratingScaleMin,
       ratingScaleMax,
