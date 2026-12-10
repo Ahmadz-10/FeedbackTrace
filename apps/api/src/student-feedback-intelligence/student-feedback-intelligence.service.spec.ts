@@ -664,4 +664,55 @@ describe('Student 2 service orchestration', () => {
     expect(tx.findingFeedback.createMany).not.toHaveBeenCalled();
   });
 
+
+  it('builds Problem Identification only from approved initial findings and source metadata', async () => {
+    const { service, prisma } = setup();
+    prisma.consolidatedFinding.findMany.mockResolvedValueOnce([{
+      findingCode: 'FND-APPROVED',
+      reviewStatus: 'approved',
+      aspectCode: 'service_speed',
+      findingType: 'service_weakness',
+      issueTitle: 'Long waiting time',
+      issueSummary: 'Students report long queues.',
+      uniqueFeedbackCount: 1,
+      sentimentDistribution: { positive: 0, negative: 1, neutral: 0, mixed: 0 },
+      feedbackLinks: [{
+        feedbackRecord: {
+          feedbackId: 'FB-1',
+          responseStage: 'initial',
+          formId: 'FORM-1',
+          respondentGroup: 'affected_students',
+          ratingScore: 2,
+          ratingScaleMin: 1,
+          ratingScaleMax: 5,
+          analysis: {
+            aspectMentions: [{
+              aspectCode: 'service_speed',
+              evidence: [{ id: 31, status: 'valid' }],
+            }],
+          },
+        },
+      }],
+    }] as never);
+
+    const result = await service.getProblemIdentification(7);
+    expect(prisma.consolidatedFinding.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { batchId: 7, reviewStatus: 'approved' },
+    }));
+    expect(result).toMatchObject({
+      totalApprovedFindings: 1,
+      followUpCriteriaCount: 1,
+      items: [{
+        findingId: 'FND-APPROVED',
+        status: 'follow_up_recommended',
+        targetCriteria: {
+          findingIds: ['FND-APPROVED'],
+          targetGroups: ['affected_students'],
+        },
+        supportingEvidenceIds: [31],
+      }],
+    });
+  });
+
+
 });
