@@ -43,7 +43,17 @@ export class StudentFeedbackIntelligenceService {
       .filter((code): code is string => Boolean(code)))];
     if (relatedFindingCodes.length) {
       const approvedFindings = await this.prisma.consolidatedFinding.findMany({
-        where: { findingCode: { in: relatedFindingCodes }, reviewStatus: 'approved' },
+        where: {
+          findingCode: { in: relatedFindingCodes },
+          reviewStatus: 'approved',
+          feedbackLinks: {
+            some: {
+              feedbackRecord: {
+                OR: [{ responseStage: 'initial' }, { formId: 'FORM-1' }],
+              },
+            },
+          },
+        },
         select: { findingCode: true },
       });
       const approvedCodes = new Set(approvedFindings.map((finding) => finding.findingCode));
