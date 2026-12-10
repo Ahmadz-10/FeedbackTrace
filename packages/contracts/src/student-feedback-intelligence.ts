@@ -30,6 +30,7 @@ export const feedbackCsvRowSchema = z.object({
   respondent_group: z.enum([
     'affected_students', 'unaffected_users', 'potentially_affected_students', 'previously_resolved_cases',
   ]).optional().nullable(),
+  related_finding_code: optionalSourceIdentifierSchema,
   rating_score: optionalFiniteCsvNumberSchema,
   rating_scale_min: optionalFiniteCsvNumberSchema,
   rating_scale_max: optionalFiniteCsvNumberSchema,
