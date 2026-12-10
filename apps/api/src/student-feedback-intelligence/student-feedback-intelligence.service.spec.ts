@@ -44,7 +44,7 @@ function setup() {
       delete: vi.fn().mockResolvedValue(batch),
     },
     findingReview: { count: vi.fn().mockResolvedValue(0) },
-    feedbackRecord: { count: vi.fn().mockResolvedValue(0) },
+    feedbackRecord: { count: vi.fn().mockResolvedValue(0), findMany: vi.fn().mockResolvedValue([]) },
     consolidatedFinding: {
       findMany: vi.fn().mockResolvedValue([]),
       count: vi.fn().mockResolvedValue(13),
@@ -710,6 +710,72 @@ describe('Student 2 service orchestration', () => {
           targetGroups: ['affected_students'],
         },
         supportingEvidenceIds: [31],
+      }],
+    });
+  });
+
+
+
+  it('validates linked follow-up imports against staff-approved initial findings', async () => {
+    const { service, prisma } = setup();
+    prisma.consolidatedFinding.findMany.mockResolvedValueOnce([{ findingCode: 'FND-APPROVED' }] as never);
+    const csv = Buffer.from(
+      'feedback_id,comment_text,response_stage,form_id,related_finding_code\\n' +
+      'FU-1,"Antrean masih lama",follow_up,FORM-2A,FND-APPROVED',
+    );
+    await service.importCsv(csv, 'follow-up.csv', {}, 3);
+    expect(prisma.consolidatedFinding.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { findingCode: { in: ['FND-APPROVED'] }, reviewStatus: 'approved' },
+    }));
+    expect(prisma.feedbackBatch.create.mock.calls[0][0].data.records.createMany.data[0].relatedFindingCode).toBe('FND-APPROVED');
+  });
+
+  it('rejects follow-up imports that reference missing or unapproved findings', async () => {
+    const { service, prisma } = setup();
+    prisma.consolidatedFinding.findMany.mockResolvedValueOnce([]);
+    const csv = Buffer.from(
+      'feedback_id,comment_text,response_stage,form_id,related_finding_code\\n' +
+      'FU-1,"Antrean masih lama",follow_up,FORM-2A,FND-NOT-APPROVED',
+    );
+    await expect(service.importCsv(csv, 'follow-up.csv', {}, 3)).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.feedbackBatch.create).not.toHaveBeenCalled();
+  });
+
+  it('returns a follow-up comparison linked to approved initial findings', async () => {
+    const { service, prisma } = setup();
+    prisma.feedbackRecord.findMany.mockResolvedValueOnce([{
+      feedbackId: 'FU-1',
+      responseStage: 'follow_up',
+      formId: 'FORM-2A',
+      respondentGroup: 'affected_students',
+      relatedFindingCode: 'FND-APPROVED',
+      analysis: {
+        aspectMentions: [{
+          aspectCode: 'service_speed',
+          sentiment: 'negative',
+          reasonCategory: 'long_waiting_time',
+          evidence: [{ id: 51, status: 'valid' }],
+        }],
+      },
+    }] as never);
+    prisma.consolidatedFinding.findMany.mockResolvedValueOnce([{
+      findingCode: 'FND-APPROVED',
+      reviewStatus: 'approved',
+      issueTitle: 'Long waiting time',
+      issueSummary: 'Initial batch issue.',
+      aspectCode: 'service_speed',
+      findingType: 'service_weakness',
+      sentimentDistribution: { positive: 0, negative: 3, neutral: 0, mixed: 0 },
+      uniqueFeedbackCount: 3,
+    }] as never);
+    const result = await service.getFollowUpAssessment(7);
+    expect(result).toMatchObject({
+      totalFollowUpResponses: 1,
+      linkedAssessmentCount: 1,
+      linkedAssessments: [{
+        initialFinding: { findingCode: 'FND-APPROVED' },
+        observedFollowUpSignal: 'issue_persists_signal',
+        supportingEvidenceIds: [51],
       }],
     });
   });
