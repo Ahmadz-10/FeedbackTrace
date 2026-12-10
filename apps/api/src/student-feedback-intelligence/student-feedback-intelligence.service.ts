@@ -16,6 +16,7 @@ import { withAnalysisRetry } from './retry-handler.js';
 import { approvedFeedbackFindingSchema } from '@feedbacktrace/contracts';
 import { buildProblemIdentification, type ProblemIdentificationFinding } from './problem-identification.js';
 import { buildFollowUpAssessment, type FollowUpAssessmentFinding, type FollowUpAssessmentRecord } from './follow-up-assessment.js';
+import { buildIntegratedAssessment } from './integrated-assessment.js';
 import type { StudentFeedbackIntelligenceBatchQueryDto, StudentFeedbackIntelligenceFindingQueryDto } from './student-feedback-intelligence.query.dto.js';
 
 @Injectable()
@@ -503,6 +504,17 @@ export class StudentFeedbackIntelligenceService {
         initialFindings as unknown as FollowUpAssessmentFinding[],
       ),
     };
+  }
+
+  async getIntegratedAssessment(initialBatchId: number, followUpBatchId: number) {
+    const [initial, followUp] = await Promise.all([
+      this.getProblemIdentification(initialBatchId),
+      this.getFollowUpAssessment(followUpBatchId),
+    ]);
+    return buildIntegratedAssessment(
+      initial as Parameters<typeof buildIntegratedAssessment>[0],
+      followUp as Parameters<typeof buildIntegratedAssessment>[1],
+    );
   }
 
   async getFinding(code: string) {
