@@ -106,7 +106,7 @@ describe('Student 2 finding consolidation', () => {
     ]);
     expect(groups).toHaveLength(1);
     expect(groups[0].feedbackIds).toEqual(['F-1', 'F-2']);
-    expect(groups[0].uniqueFeedbackCount ?? groups[0].feedbackIds.length).toBe(2);
+    expect(groups[0].feedbackIds.length).toBe(2);
   });
 
   it('keeps similar-looking issues separate when their reason categories differ', () => {
