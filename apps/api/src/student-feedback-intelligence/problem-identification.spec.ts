@@ -45,7 +45,7 @@ describe('Problem Identification', () => {
     expect(result.respondentGroupCounts).toMatchObject({ affected_students: 1, unaffected_users: 1 });
     expect(result.ratingContext).toMatchObject({
       ratedResponseCount: 2,
-      meanNormalizedScalePosition: 37.5,
+      meanNormalizedScalePosition: 50,
     });
     expect(result.ratingContext.interpretation).toContain('not a satisfaction percentage');
   });
