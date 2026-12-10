@@ -19,6 +19,7 @@ The API module, source directory, contracts, and UI are now named Student Feedba
 | GET | `/batches/:id/summary` | Processing counts and progress |
 | GET | `/batches/:id/problem-identification` | Approved findings with traceable follow-up target criteria |
 | GET | `/batches/:id/follow-up-assessment` | Follow-up response comparison linked to approved initial findings |
+| GET | `/batches/:initialBatchId/integrated-assessment/:followUpBatchId` | Cross-batch two-stage coverage and traceability summary |
 | POST | `/batches/:id/analyze` | Queue or retry analysis |
 | DELETE | `/batches/:id` | Delete a batch and its related analysis |
 | GET | `/findings?page=1&pageSize=20&search=&reviewStatus=&aspectCode=` | Paginated findings |
@@ -50,7 +51,7 @@ PostgreSQL is the source of truth for batches, original comments, analysis resul
 
 The approved-finding handoff schema is `approvedFeedbackFindingSchema` in `packages/contracts/src/two-stage-feedback.ts`. Problem Identification also exposes `followUpTargetCriteriaSchema`-compatible criteria through the batch endpoint. Criteria are derived only from approved findings and observed initial-stage respondent-group metadata. Missing group metadata is reported instead of inventing target groups. Rating context is descriptive only; original questionnaire labels determine score meaning. Student 1 must still enforce deterministic eligibility, consent and distribution.
 
-The follow-up assessment endpoint compares Form 2 responses linked by `related_finding_code` with the approved initial finding. It reports per-group sentiment distributions, supporting evidence IDs, additional aspects and unlinked/unresolved responses. These are descriptive signals only: more positive feedback is not proof of resolution, and negative feedback does not establish causation.
+The follow-up assessment endpoint compares Form 2 responses linked by `related_finding_code` with the approved initial finding. The integrated assessment endpoint combines an initial batch and a follow-up batch, reports how many follow-up responses link to findings from the selected initial batch, flags criteria with no linked follow-up responses, and lists new aspects. Link coverage is a workflow traceability measure, not an AI accuracy score. It reports per-group sentiment distributions, supporting evidence IDs, additional aspects and unlinked/unresolved responses. These are descriptive signals only: more positive feedback is not proof of resolution, and negative feedback does not establish causation.
 
 ## Local run
 
