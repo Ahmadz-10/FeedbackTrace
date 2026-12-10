@@ -1,0 +1,20 @@
+{
+  "dataset_id": "feedbacktrace-student-2-synthetic-v1",
+  "version": "1.0.0",
+  "description": "Synthetic Indonesian QA feedback for pipeline development only; not real student responses and not human-validated ground truth.",
+  "total_records": 150,
+  "counts": {
+    "initial": 100,
+    "follow_up": 50,
+    "train": 100,
+    "development": 25,
+    "test": 25
+  },
+  "split_strategy": "Respondent-disjoint. Each record has a unique synthetic respondent_id; all records from a respondent must remain in one split.",
+  "files": {
+    "train": "train.jsonl",
+    "development": "development.jsonl",
+    "test": "test.jsonl"
+  },
+  "label_status": "provisional synthetic labels; manual double annotation and adjudication required before research claims"
+}

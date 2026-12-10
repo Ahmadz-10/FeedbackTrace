@@ -13,19 +13,19 @@ The repository already contains a Node.js feedback-analysis engine with CSV impo
 ## Segment checklist
 
 ### Segment 1 — Dataset and Analysis Preparation
-**Status: Partial**
+**Status: Implemented foundation; human annotation pending**
 
 - [x] Initial aspect and reason taxonomies exist in the shared contracts.
 - [x] Sentiment labels include positive, negative, neutral and mixed.
 - [x] Synthetic evaluation fixtures exist.
-- [ ] Prepare the planned 150–300-comment synthetic dataset across diverse scenarios.
-- [ ] Define a full annotation guide for aspect, sentiment, reason, quote evidence, respondent group, stage and finding cluster.
+- [x] Prepare a 150-record Indonesian synthetic dataset (100 initial, 50 follow-up) for pipeline development; expand to 150–300 distinct comments after annotation review.
+- [x] Add an annotation guide covering aspect, sentiment, reason, quote evidence, respondent group, stage, privacy and adjudication.
 - [ ] Produce ground-truth labels and record who annotated each sample.
 - [ ] Double-annotate a subset and measure agreement; resolve disagreements.
-- [ ] Split train/dev/test by respondent or source group to avoid leakage.
+- [x] Add train/development/test splits (100/25/25) and a respondent-disjoint split manifest with a validator.
 - [ ] Keep real student data out of Git and use it only with permission and anonymization.
 
-**Acceptance:** versioned dataset, annotation guide, ground truth, split manifest and privacy review are ready; synthetic data is labelled as synthetic.
+**Acceptance:** versioned synthetic dataset, annotation guide, split manifest and automated structural/privacy-provenance checks are present. Human double annotation, agreement measurement and adjudication remain outstanding; this dataset is not research ground truth.
 
 ### Segment 2 — Initial Feedback Intelligence
 **Status: In progress; initial analysis exists**

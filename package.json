@@ -25,7 +25,8 @@
     "build": "npm run build:contracts && npm run db:generate && npm run build:database && npm run build:api && npm run build:web",
     "test": "npm run test --workspace @feedbacktrace/api",
     "db:deploy": "npm run db:deploy --workspace @feedbacktrace/database",
-    "evaluate:student-2": "npm run evaluate --workspace @feedbacktrace/api --"
+    "evaluate:student-2": "npm run evaluate --workspace @feedbacktrace/api --",
+    "validate:student-2:dataset": "node scripts/student-2/validate-dataset.mjs"
   },
   "devDependencies": {
     "typescript": "^5.8.3",
