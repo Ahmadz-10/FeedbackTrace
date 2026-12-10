@@ -5,7 +5,7 @@ This folder contains synthetic feedback examples for the **Student 2 — Student
 ## Contents
 
 - `sample-feedback.csv`: ten synthetic Form 1 comments with ratings, feedback IDs, question IDs, dates and language hints.
-- `sample-comments-only.csv`: the same type of feedback represented by a single `comment_text` column. This demonstrates that import does not require feedback IDs or question IDs.\n- `sample-follow-up-feedback.csv`: six synthetic Form 2A/2B/2C responses using respondent-group metadata and a mix of rated/unrated responses.
+- `sample-comments-only.csv`: the same type of feedback represented by a single `comment_text` column. This demonstrates that import does not require feedback IDs or question IDs.\n- `sample-follow-up-feedback.csv`: six synthetic Form 2A/2B/2C responses using respondent-group metadata and a mix of rated/unrated responses. The optional `related_finding_code` column is blank until the relevant initial finding has been approved.
 
 ## Run the live demo
 
@@ -22,8 +22,11 @@ From the repository root, follow `docs/nodejs/run-locally.md`:
    ```
 4. Start API, worker, and web in three terminals: `npm run dev:api`, `npm run dev:worker`, and `npm run dev:web`.
 5. Sign in with the staff account configured in `.env`.
-6. Open **Feedback Batches** and upload `demo/student-2-feedback-intelligence/sample-feedback.csv`, `demo/student-2-feedback-intelligence/sample-comments-only.csv`, or `demo/student-2-feedback-intelligence/sample-follow-up-feedback.csv`.
-7. Wait for the batch progress to finish, then inspect original comments, aspect mentions, sentiment, reasons, and evidence quotations.
+6. Open **Feedback Batches** and upload `demo/student-2-feedback-intelligence/sample-feedback.csv` first as a separate initial batch.
+7. Wait for analysis to finish. Open **Findings & Evidence**, review the initial findings, and approve the finding(s) that should receive follow-up. Copy each approved finding code.
+8. Before uploading the Form 2 sample, fill its `related_finding_code` column with the approved initial finding code relevant to each response. Leave it blank only when the response is intentionally not linked. The API rejects references that do not point to an approved finding originating from Form 1.
+9. Upload `demo/student-2-feedback-intelligence/sample-follow-up-feedback.csv` as a second batch. `sample-comments-only.csv` can be tested independently to demonstrate comments-only import.
+10. Wait for the batch progress to finish, then inspect original comments, aspect mentions, sentiment, reasons, and evidence quotations.
 8. Open **Findings & Evidence** and inspect source comments and minority viewpoints. Use staff review to edit, approve, or reject findings.
 9. Only staff-approved findings are available to Student 1 through:
    `GET /api/v1/feedback-intelligence/findings/approved-for-form-generation`.
