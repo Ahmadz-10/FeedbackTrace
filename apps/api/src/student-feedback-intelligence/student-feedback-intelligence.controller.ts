@@ -38,6 +38,7 @@ export class StudentFeedbackIntelligenceController {
   @Delete('batches/:id') deleteBatch(@Param('id', ParseIntPipe) id: number) { return this.studentFeedbackIntelligence.deleteBatch(id); }
   @Get('batches/:id/results') results(@Param('id', ParseIntPipe) id: number) { return this.studentFeedbackIntelligence.getBatchResults(id); }
   @Get('batches/:id/summary') summary(@Param('id', ParseIntPipe) id: number) { return this.studentFeedbackIntelligence.getBatchSummary(id); }
+  @Get('batches/:id/problem-identification') problemIdentification(@Param('id', ParseIntPipe) id: number) { return this.studentFeedbackIntelligence.getProblemIdentification(id); }
   @Get('findings/approved-for-form-generation') approvedFindingsForFormGeneration() { return this.studentFeedbackIntelligence.listApprovedFindingsForFormGeneration(); }
   @Get('findings') findings(@Query() query: StudentFeedbackIntelligenceFindingQueryDto) { return this.studentFeedbackIntelligence.listFindings(query); }
   @Get('findings/:code') finding(@Param('code') code: string) { return this.studentFeedbackIntelligence.getFinding(code); }
