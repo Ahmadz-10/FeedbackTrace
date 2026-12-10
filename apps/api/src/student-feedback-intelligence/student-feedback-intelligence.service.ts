@@ -27,7 +27,7 @@ export class StudentFeedbackIntelligenceService {
   ) {}
 
   async importCsv(buffer: Buffer, filename: string, body: ImportBatchDto, userId: number) {
-    let records;
+    let records: Array<ReturnType<typeof parseFeedbackCsv>[number] & { normalizedText: string }>;
     try {
       records = parseFeedbackCsv(buffer).map((record) => ({
         ...record,
