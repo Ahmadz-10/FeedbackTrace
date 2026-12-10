@@ -36,8 +36,8 @@ describe('Student 2 finding consolidation', () => {
 
   it('uses reason type as part of the grouping identity while preserving respondent-level dissent', () => {
     const groups = consolidateMentions([
-      input(1, 'F-1', 'positive'),
-      input(1, 'F-1', 'negative'),
+      input(1, 'F-1', 'positive', { reasonType: 'dissatisfaction_driver' }),
+      input(1, 'F-1', 'negative', { reasonType: 'dissatisfaction_driver' }),
       input(2, 'F-2', 'negative'),
     ]);
     expect(groups).toHaveLength(2);
