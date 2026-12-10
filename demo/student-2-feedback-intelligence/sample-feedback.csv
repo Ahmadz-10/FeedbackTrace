@@ -1,11 +1,11 @@
-feedback_id,question_id,comment_text,submitted_at,language_hint
-DEMO-001,Q-SERVICE,"Petugas loket ramah, tetapi antrean sangat lama.",2026-12-01,id
-DEMO-002,Q-DIGITAL,"Portal akademik sering gagal dibuka saat mengurus surat.",2026-12-01,id
-DEMO-003,Q-SERVICE,"Petugas membantu menjelaskan prosedur dengan jelas.",2026-12-01,id
-DEMO-004,Q-ACCESS,"Jam layanan bentrok dengan jadwal kuliah.",2026-12-01,id
-DEMO-005,Q-SERVICE,"Saya menunggu terlalu lama sebelum dipanggil.",2026-12-01,id
-DEMO-006,Q-DIGITAL,"Website mudah digunakan dan proses pengajuan cepat.",2026-12-01,id
-DEMO-007,Q-INFO,"Informasi persyaratan di loket berbeda dengan yang ada di website.",2026-12-01,id
-DEMO-008,Q-SERVICE,"Petugas tetap ramah walaupun antrean sedang panjang.",2026-12-01,id
-DEMO-009,Q-EMPTY,"",2026-12-01,id
-DEMO-010,Q-NEUTRAL,"Loket akademik buka pukul delapan pagi.",2026-12-01,id
+feedback_id,question_id,comment_text,submitted_at,language_hint,response_stage,form_id,rating_score,rating_scale_min,rating_scale_max
+DEMO-001,Q-SERVICE,"Petugas loket ramah, tetapi antrean sangat lama.",2026-12-01,id,initial,FORM-1,2,1,5
+DEMO-002,Q-DIGITAL,"Portal akademik sering gagal dibuka saat mengurus surat.",2026-12-01,id,initial,FORM-1,2,1,5
+DEMO-003,Q-SERVICE,"Petugas membantu menjelaskan prosedur dengan jelas.",2026-12-01,id,initial,FORM-1,5,1,5
+DEMO-004,Q-ACCESS,"Jam layanan bentrok dengan jadwal kuliah.",2026-12-01,id,initial,FORM-1,2,1,5
+DEMO-005,Q-SERVICE,"Saya menunggu terlalu lama sebelum dipanggil.",2026-12-01,id,initial,FORM-1,1,1,5
+DEMO-006,Q-DIGITAL,"Website mudah digunakan dan proses pengajuan cepat.",2026-12-01,id,initial,FORM-1,5,1,5
+DEMO-007,Q-INFO,"Informasi persyaratan di loket berbeda dengan yang ada di website.",2026-12-01,id,initial,FORM-1,2,1,5
+DEMO-008,Q-SERVICE,"Petugas tetap ramah walaupun antrean sedang panjang.",2026-12-01,id,initial,FORM-1,4,1,5
+DEMO-009,Q-EMPTY,"",2026-12-01,id,initial,FORM-1,,, 
+DEMO-010,Q-NEUTRAL,"Loket akademik buka pukul delapan pagi.",2026-12-01,id,initial,FORM-1,,,

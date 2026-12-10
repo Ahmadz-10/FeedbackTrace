@@ -12,6 +12,12 @@ describe('Student 2 CSV import validation', () => {
       questionId: 'Q-1',
       commentText: ' antrean lama ',
       languageHint: 'id',
+      responseStage: null,
+      formId: null,
+      respondentGroup: null,
+      ratingScore: null,
+      ratingScaleMin: null,
+      ratingScaleMax: null,
     }]);
   });
 
@@ -81,5 +87,44 @@ describe('Student 2 CSV import validation', () => {
 
   it('rejects a header-only CSV', () => {
     expect(() => parseFeedbackCsv(csv('comment_text'))).toThrow(/no feedback records/);
+  });
+});
+
+
+describe('Student 2 rating and two-stage CSV metadata', () => {
+  it('preserves rating, scale, stage, form and respondent-group metadata', () => {
+    const rows = parseFeedbackCsv(csv(
+      'feedback_id,question_id,comment_text,rating_score,rating_scale_min,rating_scale_max,response_stage,form_id,respondent_group\n' +
+      'F-1,Q-1,"Prosesnya cukup jelas",8,0,10,follow_up,FORM-2A,affected_students',
+    ));
+    expect(rows[0]).toMatchObject({
+      feedbackId: 'F-1', questionId: 'Q-1', ratingScore: 8,
+      ratingScaleMin: 0, ratingScaleMax: 10,
+      responseStage: 'follow_up', formId: 'FORM-2A', respondentGroup: 'affected_students',
+    });
+  });
+
+  it('defaults rating scale to 1–5 when a score is supplied without scale columns', () => {
+    const [row] = parseFeedbackCsv(csv('comment_text,rating_score\nLayanan cepat,4'));
+    expect(row).toMatchObject({ ratingScore: 4, ratingScaleMin: 1, ratingScaleMax: 5 });
+  });
+
+  it('infers response stage from the form ID when stage is omitted', () => {
+    const [initial] = parseFeedbackCsv(csv('comment_text,form_id\nKomentar,FORM-1'));
+    const [followUp] = parseFeedbackCsv(csv('comment_text,form_id\nKomentar,FORM-2B'));
+    expect(initial.responseStage).toBe('initial');
+    expect(followUp.responseStage).toBe('follow_up');
+  });
+
+  it('rejects ratings outside the declared scale and invalid scale definitions', () => {
+    expect(() => parseFeedbackCsv(csv('comment_text,rating_score\nKomentar,6'))).toThrow(/within the declared rating scale/);
+    expect(() => parseFeedbackCsv(csv('comment_text,rating_score,rating_scale_min,rating_scale_max\nKomentar,4,5,1'))).toThrow(/lower than/);
+    expect(() => parseFeedbackCsv(csv('comment_text,rating_score\nKomentar,high'))).toThrow(/numeric value/);
+    expect(() => parseFeedbackCsv(csv('comment_text,rating_scale_min\nKomentar,0'))).toThrow(/require rating_score/);
+  });
+
+  it('rejects conflicting stage/form pairs and unknown respondent groups', () => {
+    expect(() => parseFeedbackCsv(csv('comment_text,response_stage,form_id\nKomentar,initial,FORM-2A'))).toThrow(/conflict/);
+    expect(() => parseFeedbackCsv(csv('comment_text,respondent_group\nKomentar,all_students'))).toThrow(/respondent_group/);
   });
 });

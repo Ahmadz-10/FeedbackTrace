@@ -32,6 +32,9 @@ model FeedbackBatch {
   batchCode      String           @unique @map("batch_code") @db.VarChar(100)
   title          String?          @db.VarChar(255)
   source         String?          @db.VarChar(100)
+  surveyPeriod   String?          @map("survey_period") @db.VarChar(50)
+  serviceDomain  String?          @map("service_domain") @db.VarChar(120)
+  taxonomyVersion String          @default("taxonomy-v1") @map("taxonomy_version") @db.VarChar(40)
   schemaVersion  String           @default("1.0") @map("schema_version") @db.VarChar(20)
   status         String           @default("pending") @db.VarChar(30)
   options        Json?
@@ -49,6 +52,7 @@ model FeedbackBatch {
   createdAt      DateTime         @default(now()) @map("created_at")
   updatedAt      DateTime         @updatedAt @map("updated_at")
   @@index([status])
+  @@index([surveyPeriod, serviceDomain])
   @@map("feedback_batches")
 }
 
@@ -63,6 +67,12 @@ model FeedbackRecord {
   normalizedText String?                @map("normalized_text") @db.Text
   languageHint   String?                @map("language_hint") @db.VarChar(20)
   submittedAt    DateTime?              @map("submitted_at")
+  responseStage  String?                @map("response_stage") @db.VarChar(20)
+  formId         String?                @map("form_id") @db.VarChar(20)
+  respondentGroup String?               @map("respondent_group") @db.VarChar(50)
+  ratingScore    Float?                 @map("rating_score")
+  ratingScaleMin Float?                 @map("rating_scale_min")
+  ratingScaleMax Float?                 @map("rating_scale_max")
   qualityFlags   Json?                  @map("quality_flags")
   analysis       FeedbackAnalysis?
   aspectMentions FeedbackAspectMention[]
@@ -72,6 +82,7 @@ model FeedbackRecord {
   updatedAt      DateTime               @updatedAt @map("updated_at")
   @@unique([batchId, feedbackId])
   @@index([questionId])
+  @@index([responseStage, formId])
   @@map("feedback_records")
 }
 

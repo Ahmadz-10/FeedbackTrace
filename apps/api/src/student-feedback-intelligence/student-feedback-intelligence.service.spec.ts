@@ -66,7 +66,18 @@ function setup() {
   return { service, prisma, queue, tx, batch };
 }
 
-function setupRunBatch(records: Array<{ id: number; feedbackId: string; commentText: string; languageHint?: string | null }>, analyzeComment: (text: string) => Promise<any>) {
+function setupRunBatch(records: Array<{
+  id: number;
+  feedbackId: string;
+  commentText: string;
+  languageHint?: string | null;
+  ratingScore?: number | null;
+  ratingScaleMin?: number | null;
+  ratingScaleMax?: number | null;
+  responseStage?: string | null;
+  formId?: string | null;
+  respondentGroup?: string | null;
+}>, analyzeComment: (text: string) => Promise<any>) {
   const tx = {
     feedbackAnalysis: {
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
@@ -150,6 +161,36 @@ describe('Student 2 service orchestration', () => {
       where: { id: 7, status: 'queueing' }, data: { status: 'pending' },
     }));
     expect(result).toMatchObject({ batchId: 7, status: 'pending', feedbackCount: 2, jobId: plannedJobId });
+  });
+
+  it('persists survey context and per-record rating/form metadata without changing comment text', async () => {
+    const { service, prisma } = setup();
+    const csv = Buffer.from(
+      'feedback_id,comment_text,rating_score,rating_scale_min,rating_scale_max,response_stage,form_id,respondent_group\n' +
+      'F-9,"Antrean cukup lama",8,0,10,follow_up,FORM-2C,affected_students',
+    );
+    await service.importCsv(csv, 'follow-up.csv', {
+      surveyPeriod: '2026/2027 Genap',
+      serviceDomain: 'Layanan Unit',
+      taxonomyVersion: 'taxonomy-v1',
+    }, 3);
+
+    const created = prisma.feedbackBatch.create.mock.calls[0][0].data;
+    expect(created).toMatchObject({
+      surveyPeriod: '2026/2027 Genap',
+      serviceDomain: 'Layanan Unit',
+      taxonomyVersion: 'taxonomy-v1',
+    });
+    expect(created.records.createMany.data[0]).toMatchObject({
+      feedbackId: 'F-9',
+      commentText: 'Antrean cukup lama',
+      ratingScore: 8,
+      ratingScaleMin: 0,
+      ratingScaleMax: 10,
+      responseStage: 'follow_up',
+      formId: 'FORM-2C',
+      respondentGroup: 'affected_students',
+    });
   });
 
   it('keeps the imported batch and marks it failed when queueing fails', async () => {
@@ -533,6 +574,28 @@ describe('Student 2 service orchestration', () => {
     }));
   });
 
+
+  it('keeps rating metadata out of the text-analysis model input', async () => {
+    const { service, analysis } = setupRunBatch(
+      [{
+        id: 1,
+        feedbackId: 'F-1',
+        commentText: 'Antrian lama',
+        ratingScore: 2,
+        ratingScaleMin: 1,
+        ratingScaleMax: 5,
+        responseStage: 'initial',
+        formId: 'FORM-1',
+      }],
+      async () => ({ mentions: [], qualityFlags: [], modelId: 'test-model' }),
+    );
+    await service.runBatch(7);
+    expect(analysis.analyzeComment).toHaveBeenCalledWith('Antrian lama', expect.objectContaining({
+      allowProposedAspects: false,
+      maxAspects: 5,
+    }));
+    expect(analysis.analyzeComment.mock.calls[0][0]).toBe('Antrian lama');
+  });
 
   it('persists partial failure when one feedback record exhausts its local retry budget', async () => {
     const mention = {

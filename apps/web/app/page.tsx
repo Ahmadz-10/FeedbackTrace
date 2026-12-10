@@ -9,7 +9,7 @@ import { FormBuilderWorkspace } from '@/components/form-builder-workspace';
 type User = { id: number; name: string; email: string; role: string };
 type PageResponse<T> = { items: T[]; page: number; pageSize: number; total: number; totalPages: number };
 type WorkspaceStats = { batches: number; feedbackRecords: number; findings: number; pendingReview: number; activeBatches: number };
-type Batch = { id: number; batchCode: string; title: string | null; status: string; stats?: { totalFeedbacks?: number; processedFeedbacks?: number; analyzedFeedbacks?: number; skippedFeedbacks?: number; failedFeedbacks?: number; progressPercent?: number } | null; errorMessage?: string | null; _count: { records: number; findings: number } };
+type Batch = { id: number; batchCode: string; title: string | null; status: string; surveyPeriod?: string | null; serviceDomain?: string | null; taxonomyVersion?: string; stats?: { totalFeedbacks?: number; processedFeedbacks?: number; analyzedFeedbacks?: number; skippedFeedbacks?: number; failedFeedbacks?: number; progressPercent?: number } | null; errorMessage?: string | null; _count: { records: number; findings: number } };
 type Evidence = { quote: string; startChar: number | null; endChar: number | null; status: string };
 type Mention = {
   aspectCode: string; proposedAspectLabel: string | null; sentiment: string;
@@ -17,7 +17,8 @@ type Mention = {
 };
 type FeedbackRecord = {
   id: number; feedbackId: string; feedbackIdGenerated: boolean; questionId: string | null; commentText: string;
-  submittedAt: string | null; qualityFlags: string[] | null;
+  submittedAt: string | null; responseStage: string | null; formId: string | null; respondentGroup: string | null;
+  ratingScore: number | null; ratingScaleMin: number | null; ratingScaleMax: number | null; qualityFlags: string[] | null;
   analysis: { status: string; qualityFlags: string[] | null; modelId: string | null; errorMessage: string | null; aspectMentions: Mention[] } | null;
 };
 type BatchDetails = Batch & { records: FeedbackRecord[]; findings: Finding[] };
@@ -78,6 +79,8 @@ export default function HomePage() {
   const [editNote, setEditNote] = useState('');
   const [csv, setCsv] = useState<File | null>(null);
   const [batchTitle, setBatchTitle] = useState('');
+  const [surveyPeriod, setSurveyPeriod] = useState('');
+  const [serviceDomain, setServiceDomain] = useState('');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -155,6 +158,15 @@ export default function HomePage() {
   }, [token, user, hasActiveBatches, selectedBatch?.id, selectedBatch?.status]);
 
   const stats = overviewStats;
+  const selectedRatingSummary = selectedBatch?.records.reduce((summary, record) => {
+    if (record.ratingScore === null || record.ratingScore === undefined) return summary;
+    const minimum = record.ratingScaleMin ?? 1;
+    const maximum = record.ratingScaleMax ?? 5;
+    if (!Number.isFinite(record.ratingScore) || maximum <= minimum) return summary;
+    summary.count += 1;
+    summary.normalizedTotal += ((record.ratingScore - minimum) / (maximum - minimum)) * 100;
+    return summary;
+  }, { count: 0, normalizedTotal: 0 }) ?? { count: 0, normalizedTotal: 0 };
 
   async function login(event: FormEvent) {
     event.preventDefault();
@@ -215,7 +227,7 @@ export default function HomePage() {
       setMessage(result.status === 'failed'
         ? formatTranslation(t('importedQueueError'), { count: result.feedbackCount, code: result.batchCode, error: result.queueError ?? '' })
         : formatTranslation(t('importedQueued'), { count: result.feedbackCount, code: result.batchCode }));
-      setCsv(null); setBatchTitle('');
+      setCsv(null); setBatchTitle(''); setSurveyPeriod(''); setServiceDomain('');
       await loadWorkspace({ batchPage: 1 });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('csvImportFailed'));
@@ -439,8 +451,10 @@ export default function HomePage() {
           <Panel title={t('importFeedbackCsv')}>
             <form className="import-form" onSubmit={importBatch}>
               <label>{t('batchTitle')}<input value={batchTitle} onChange={(e) => setBatchTitle(e.target.value)} placeholder={t('batchTitlePlaceholder')} /></label>
+              <label>{tb('Survey period', 'Periode survei')}<input value={surveyPeriod} onChange={(e) => setSurveyPeriod(e.target.value)} placeholder={tb('e.g. 2026/2027 Odd Semester', 'Contoh: 2026/2027 Ganjil')} maxLength={50} /></label>
+              <label>{tb('Service domain', 'Domain layanan')}<input value={serviceDomain} onChange={(e) => setServiceDomain(e.target.value)} placeholder={tb('e.g. Layanan Unit', 'Contoh: Layanan Unit')} maxLength={120} /></label>
               <label>{t('csvFile')}<input type="file" accept=".csv,text/csv" onChange={(e) => setCsv(e.target.files?.[0] ?? null)} required /></label>
-              <p className="muted">{t('csvRequiredNote')}</p>
+              <p className="muted">{t('csvRequiredNote')} {tb('Optional CSV columns: rating_score, rating_scale_min, rating_scale_max, response_stage, form_id, respondent_group.', 'Kolom CSV opsional: rating_score, rating_scale_min, rating_scale_max, response_stage, form_id, respondent_group.')}</p>
               <button className="primary" disabled={loading || !csv}>{loading ? t('importing') : t('importAndQueue')}</button>
             </form>
           </Panel>
@@ -456,7 +470,7 @@ export default function HomePage() {
         </>}
         {page === 'batch-detail' && selectedBatch && <>
           <div className="page-heading">
-            <div><p className="eyebrow">STUDENT 2 · {selectedBatch.batchCode}</p><h1>{selectedBatch.title || selectedBatch.batchCode}</h1><p className="muted">{t('batchStatus')}: {translateToken(selectedBatch.status, language)}</p></div>
+            <div><p className="eyebrow">STUDENT 2 · {selectedBatch.batchCode}</p><h1>{selectedBatch.title || selectedBatch.batchCode}</h1><p className="muted">{t('batchStatus')}: {translateToken(selectedBatch.status, language)}{selectedBatch.surveyPeriod ? ' · ' + selectedBatch.surveyPeriod : ''}{selectedBatch.serviceDomain ? ' · ' + selectedBatch.serviceDomain : ''}</p></div>
             <div className="actions">
               {['failed', 'partially_completed'].includes(selectedBatch.status) && <button className="primary" disabled={loading} onClick={() => retryBatch(selectedBatch.id)}>{t('retryAnalysis')}</button>}
               {!['queueing', 'pending', 'processing'].includes(selectedBatch.status) && <button className="danger" disabled={loading} onClick={() => void deleteBatch(selectedBatch)}>{t('deleteBatch')}</button>}
@@ -474,10 +488,13 @@ export default function HomePage() {
             <Stat label={t('consolidatedFindings')} value={selectedBatch.findings.length} />
             <Stat label={t('analyzed')} value={selectedBatch.records.filter((record) => record.analysis?.status === 'analyzed').length} />
             <Stat label={t('failedOrSkipped')} value={selectedBatch.records.filter((record) => ['failed', 'skipped'].includes(record.analysis?.status ?? '')).length} />
+            <Stat label={tb('Rated responses', 'Respons dengan rating')} value={selectedRatingSummary.count} />
+            <Stat label={tb('Avg. normalized rating (%)', 'Rata-rata rating ternormalisasi (%)')} value={selectedRatingSummary.count ? Math.round(selectedRatingSummary.normalizedTotal / selectedRatingSummary.count) : 0} />
           </div>
           <Panel title={t('originalFeedbackAndEvidence')}>
             {selectedBatch.records.map((record) => <article className="feedback-detail" key={record.id}>
               <div className="evidence-heading"><b>{record.feedbackId}{record.feedbackIdGenerated ? ' · ' + t('generated') : ''}</b><span>{record.questionId ?? t('questionNotSupplied')}</span><span className={'status ' + (record.analysis?.status ?? 'pending')}>{translateToken(record.analysis?.status ?? 'pending', language)}</span></div>
+              <div className="evidence-heading"><span>{record.formId ? record.formId + ' · ' + translateToken(record.responseStage ?? '', language) : tb('Stage not supplied', 'Tahap tidak disertakan')}</span>{record.respondentGroup && <span>{translateToken(record.respondentGroup, language)}</span>}{record.ratingScore !== null && <b>{tb('Rating', 'Nilai')}: {record.ratingScore} ({record.ratingScaleMin ?? 1}–{record.ratingScaleMax ?? 5})</b>}</div>
               <p className="source-comment">{record.commentText || t('emptyComment')}</p>
               {record.analysis?.errorMessage && <p className="muted">{record.analysis.errorMessage}</p>}
               {record.analysis?.aspectMentions.map((mention, index) => <div className="mention-detail" key={record.id + '-' + index}>

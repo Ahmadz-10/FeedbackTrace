@@ -28,16 +28,16 @@ The repository already contains a Node.js feedback-analysis engine with CSV impo
 **Acceptance:** versioned synthetic dataset, annotation guide, split manifest and automated structural/privacy-provenance checks are present. Human double annotation, agreement measurement and adjudication remain outstanding; this dataset is not research ground truth.
 
 ### Segment 2 — Initial Feedback Intelligence
-**Status: In progress; initial analysis exists**
+**Status: Implemented foundation; evaluation on human-annotated data pending**
 
 - [x] CSV import accepts comment text and can generate missing feedback IDs.
 - [x] Preprocessing preserves source text; privacy filtering runs before LLM submission.
 - [x] Groq-based aspect extraction, aspect-level sentiment and reason extraction are implemented.
 - [x] Batch jobs are processed using BullMQ.
-- [ ] Bind response metadata to stage, form ID, survey period, service domain and taxonomy version.
-- [ ] Test all initial-survey cases: multi-aspect, mixed sentiment, negation, neutral statements, informal language, empty comments and unknown aspects.
-- [ ] Add rating-score handling alongside open-text comments without mixing scores into LLM-generated evidence.
-- [ ] Confirm reliability and result persistence against the annotated dev set.
+- [x] Bind response metadata to stage, form ID, respondent group, survey period, service domain and taxonomy version.
+- [x] Extend CSV and orchestration regression tests for rating ranges, alternate scales, stage/form consistency, respondent-group codes, metadata persistence and separation of rating values from text-model input. Existing analysis tests cover multi-aspect, mixed/neutral output, empty text and unknown aspects.\n- [ ] Expand edge-case evaluation with a human-annotated development set, including negation and informal language.
+- [x] Persist optional rating scores and scale bounds alongside comments; display rating values in batch details and keep numeric ratings out of LLM text payloads.
+- [ ] Confirm extraction reliability and result persistence against a human-annotated development set.
 
 **Acceptance:** each initial comment produces schema-valid aspect mentions with reason and evidence metadata; skipped/failed records are visible and do not disappear silently.
 

@@ -4,8 +4,8 @@ This folder contains synthetic feedback examples for the **Student 2 — Student
 
 ## Contents
 
-- `sample-feedback.csv`: ten synthetic comments with feedback IDs, question IDs, dates and language hints.
-- `sample-comments-only.csv`: the same type of feedback represented by a single `comment_text` column. This demonstrates that import does not require feedback IDs or question IDs.
+- `sample-feedback.csv`: ten synthetic Form 1 comments with ratings, feedback IDs, question IDs, dates and language hints.
+- `sample-comments-only.csv`: the same type of feedback represented by a single `comment_text` column. This demonstrates that import does not require feedback IDs or question IDs.\n- `sample-follow-up-feedback.csv`: six synthetic Form 2A/2B/2C responses using respondent-group metadata and a mix of rated/unrated responses.
 
 ## Run the live demo
 
@@ -22,7 +22,7 @@ From the repository root, follow `docs/nodejs/run-locally.md`:
    ```
 4. Start API, worker, and web in three terminals: `npm run dev:api`, `npm run dev:worker`, and `npm run dev:web`.
 5. Sign in with the staff account configured in `.env`.
-6. Open **Feedback Batches** and upload either `demo/student-2-feedback-intelligence/sample-feedback.csv` or `demo/student-2-feedback-intelligence/sample-comments-only.csv`.
+6. Open **Feedback Batches** and upload `demo/student-2-feedback-intelligence/sample-feedback.csv`, `demo/student-2-feedback-intelligence/sample-comments-only.csv`, or `demo/student-2-feedback-intelligence/sample-follow-up-feedback.csv`.
 7. Wait for the batch progress to finish, then inspect original comments, aspect mentions, sentiment, reasons, and evidence quotations.
 8. Open **Findings & Evidence** and inspect source comments and minority viewpoints. Use staff review to edit, approve, or reject findings.
 9. Only staff-approved findings are available to Student 1 through:
@@ -32,7 +32,7 @@ The Groq model is nondeterministic. Treat the sample themes as an inspection gui
 
 ## Expected demo observations
 
-- Ten records are imported.
+- Ten initial-stage records are imported from the Form 1 sample; six follow-up records can be imported separately from the Form 2 sample.\n- Rating values and scale bounds are preserved on each record and displayed in batch details; they are not sent to the LLM.
 - The comments-only CSV is accepted even though it has no explicit feedback IDs or question IDs; missing feedback IDs are generated during import.
 - The empty comment is stored as a skipped analysis record with an `empty_comment` quality flag.
 - Other comments are eligible for analysis when the API, worker, database, Redis and Groq configuration are available.

@@ -8,6 +8,11 @@ export const reviewStatusSchema = z.enum(['pending_review', 'approved', 'rejecte
 export const batchStatusSchema = z.enum(['pending', 'processing', 'completed', 'partially_completed', 'failed']);
 export const analysisStatusSchema = z.enum(['analyzed', 'skipped', 'failed']);
 
+const optionalFiniteCsvNumberSchema = z.preprocess(
+  (value) => value === null || value === undefined || (typeof value === 'string' && value.trim() === '') ? undefined : value,
+  z.coerce.number().finite().optional(),
+);
+
 const optionalSourceIdentifierSchema = z.preprocess(
   (value) => typeof value === 'string' && value.trim() === '' ? undefined : value,
   z.string().trim().min(1).max(100).optional().nullable(),
@@ -20,11 +25,22 @@ export const feedbackCsvRowSchema = z.object({
   comment_text: z.string().max(20000),
   submitted_at: z.string().optional().nullable(),
   language_hint: z.string().max(20).optional().nullable(),
+  response_stage: z.enum(['initial', 'follow_up']).optional().nullable(),
+  form_id: z.enum(['FORM-1', 'FORM-2A', 'FORM-2B', 'FORM-2C']).optional().nullable(),
+  respondent_group: z.enum([
+    'affected_students', 'unaffected_users', 'potentially_affected_students', 'previously_resolved_cases',
+  ]).optional().nullable(),
+  rating_score: optionalFiniteCsvNumberSchema,
+  rating_scale_min: optionalFiniteCsvNumberSchema,
+  rating_scale_max: optionalFiniteCsvNumberSchema,
 });
 
 export const importBatchSchema = z.object({
   title: z.string().max(255).optional(),
   source: z.string().max(100).optional(),
+  surveyPeriod: z.string().trim().min(1).max(50).optional(),
+  serviceDomain: z.string().trim().min(1).max(120).optional(),
+  taxonomyVersion: z.string().trim().min(1).max(40).optional(),
   allowProposedAspects: z.boolean().optional(),
   maxAspectsPerFeedback: z.number().int().min(1).max(10).optional(),
 });

@@ -52,6 +52,24 @@ export class ReviewFindingDto {
 
 export class ImportBatchDto {
   @IsOptional()
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() || undefined : value)
+  @IsString()
+  @MaxLength(50)
+  surveyPeriod?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() || undefined : value)
+  @IsString()
+  @MaxLength(120)
+  serviceDomain?: string;
+
+  @IsOptional()
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() || undefined : value)
+  @IsString()
+  @MaxLength(40)
+  taxonomyVersion?: string;
+
+  @IsOptional()
   @IsString()
   @MaxLength(255)
   title?: string;

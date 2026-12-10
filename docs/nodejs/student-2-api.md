@@ -30,9 +30,9 @@ Only findings with `reviewStatus = approved` are returned from the handoff endpo
 
 Required field: `comment_text`.
 
-Optional fields: `feedback_id`, `question_id`, `submitted_at`, and `language_hint`.
+Optional fields: `feedback_id`, `question_id`, `submitted_at`, `language_hint`, `response_stage`, `form_id`, `respondent_group`, `rating_score`, `rating_scale_min`, and `rating_scale_max`. Only `comment_text` is required. Rating values are stored as numeric survey metadata and are never sent to the language model.
 
-Feedback IDs may be generated during import when the CSV contains only comments. Missing question IDs are represented as unavailable. The sample files in `demo/student-2-feedback-intelligence/` illustrate both a full structure and a comments-only structure.
+Feedback IDs may be generated during import when the CSV contains only comments. Missing question IDs are represented as unavailable. `form_id` accepts `FORM-1`, `FORM-2A`, `FORM-2B`, and `FORM-2C`; `response_stage` accepts `initial` or `follow_up`. Stage is inferred from `form_id` when omitted, and conflicting stage/form combinations are rejected. `respondent_group` accepts the four shared respondent-group codes. When a score is supplied, the scale defaults to 1–5 unless `rating_scale_min` and `rating_scale_max` are provided; scores outside the declared range are rejected. Batch-level multipart metadata may include `surveyPeriod`, `serviceDomain`, and `taxonomyVersion`. The sample files in `demo/student-2-feedback-intelligence/` illustrate both a full structure and a comments-only structure.
 
 ## Queue and persistence
 

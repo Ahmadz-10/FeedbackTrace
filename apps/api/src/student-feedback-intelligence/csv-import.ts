@@ -2,6 +2,13 @@ import { randomUUID } from 'node:crypto';
 import { parse } from 'csv-parse/sync';
 import { STUDENT_FEEDBACK_INTELLIGENCE_CSV_MAX_BYTES } from './csv-upload.js';
 
+export type FeedbackResponseStage = 'initial' | 'follow_up';
+export type FeedbackRespondentGroup =
+  | 'affected_students'
+  | 'unaffected_users'
+  | 'potentially_affected_students'
+  | 'previously_resolved_cases';
+
 export interface FeedbackCsvRecord {
   feedbackId: string;
   feedbackIdGenerated: boolean;
@@ -9,13 +16,36 @@ export interface FeedbackCsvRecord {
   commentText: string;
   languageHint: string | null;
   submittedAt?: Date;
+  responseStage: FeedbackResponseStage | null;
+  formId: string | null;
+  respondentGroup: FeedbackRespondentGroup | null;
+  ratingScore: number | null;
+  ratingScaleMin: number | null;
+  ratingScaleMax: number | null;
+}
+
+const FORM_IDS = new Set(['FORM-1', 'FORM-2A', 'FORM-2B', 'FORM-2C']);
+const RESPONDENT_GROUPS = new Set<FeedbackRespondentGroup>([
+  'affected_students',
+  'unaffected_users',
+  'potentially_affected_students',
+  'previously_resolved_cases',
+]);
+
+function optionalNumber(value: string | undefined, field: string, line: number): number | null {
+  const raw = (value ?? '').trim();
+  if (!raw) return null;
+  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(raw)) {
+    throw new Error('Invalid numeric value for ' + field + ' in CSV row ' + line + '.');
+  }
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed)) throw new Error('Invalid numeric value for ' + field + ' in CSV row ' + line + '.');
+  return parsed;
 }
 
 /**
- * Parse and validate the CSV at the import boundary.
- * Comment text is the only required source column. Missing identifiers are
- * represented explicitly: feedback IDs are generated and question IDs stay null.
- * The source comment is preserved verbatim; only metadata fields are trimmed.
+ * Parse and validate CSV at the import boundary. Only comment_text is required.
+ * Rating scores are metadata and are never included in the LLM comment payload.
  */
 export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
   if (buffer.byteLength > STUDENT_FEEDBACK_INTELLIGENCE_CSV_MAX_BYTES) {
@@ -50,6 +80,10 @@ export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
   if (missing.length) throw new Error('Missing required CSV headers: ' + missing.join(', ') + '.');
 
   const index = (name: string) => headers.indexOf(name);
+  const valueAt = (row: string[], name: string) => {
+    const column = index(name);
+    return column >= 0 ? String(row[column] ?? '') : '';
+  };
   const records = rows.slice(1);
   if (!records.length) throw new Error('The CSV has no feedback records.');
   if (records.length > 5000) throw new Error('A batch may contain at most 5,000 feedback records.');
@@ -57,9 +91,7 @@ export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
   const seen = new Set<string>();
   return records.map((row, rowIndex) => {
     const line = rowIndex + 2;
-    const suppliedFeedbackId = index('feedback_id') >= 0
-      ? String(row[index('feedback_id')] ?? '').trim()
-      : '';
+    const suppliedFeedbackId = valueAt(row, 'feedback_id').trim();
     const feedbackIdGenerated = !suppliedFeedbackId;
     let feedbackId = suppliedFeedbackId;
     if (feedbackIdGenerated) {
@@ -68,15 +100,11 @@ export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
       } while (seen.has(feedbackId));
     }
 
-    const rawQuestionId = index('question_id') >= 0
-      ? String(row[index('question_id')] ?? '').trim()
-      : '';
+    const rawQuestionId = valueAt(row, 'question_id').trim();
     const questionId = rawQuestionId || null;
-    const commentText = String(row[index('comment_text')] ?? '');
+    const commentText = valueAt(row, 'comment_text');
 
-    if (seen.has(feedbackId)) {
-      throw new Error('Duplicate feedback_id in CSV row ' + line + '.');
-    }
+    if (seen.has(feedbackId)) throw new Error('Duplicate feedback_id in CSV row ' + line + '.');
     if (
       feedbackId.length > 100 ||
       (questionId !== null && questionId.length > 100) ||
@@ -87,7 +115,7 @@ export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
     seen.add(feedbackId);
 
     let submittedAt: Date | undefined;
-    const rawDate = index('submitted_at') >= 0 ? String(row[index('submitted_at')] ?? '').trim() : '';
+    const rawDate = valueAt(row, 'submitted_at').trim();
     if (rawDate) {
       submittedAt = new Date(rawDate);
       if (Number.isNaN(submittedAt.getTime())) {
@@ -95,7 +123,48 @@ export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
       }
     }
 
-    const rawLanguage = index('language_hint') >= 0 ? String(row[index('language_hint')] ?? '').trim() : '';
+    const rawLanguage = valueAt(row, 'language_hint').trim();
+    const rawFormId = valueAt(row, 'form_id').trim().toUpperCase();
+    const formId = rawFormId || null;
+    if (formId && !FORM_IDS.has(formId)) {
+      throw new Error('Invalid form_id in CSV row ' + line + '. Use FORM-1, FORM-2A, FORM-2B, or FORM-2C.');
+    }
+
+    const rawStage = valueAt(row, 'response_stage').trim().toLowerCase();
+    if (rawStage && rawStage !== 'initial' && rawStage !== 'follow_up') {
+      throw new Error('Invalid response_stage in CSV row ' + line + '. Use initial or follow_up.');
+    }
+    const inferredStage: FeedbackResponseStage | null = formId
+      ? formId === 'FORM-1' ? 'initial' : 'follow_up'
+      : null;
+    const responseStage = (rawStage || inferredStage) as FeedbackResponseStage | null;
+    if (formId && responseStage && inferredStage !== responseStage) {
+      throw new Error('form_id and response_stage conflict in CSV row ' + line + '.');
+    }
+
+    const rawGroup = valueAt(row, 'respondent_group').trim().toLowerCase();
+    const respondentGroup = rawGroup || null;
+    if (respondentGroup && !RESPONDENT_GROUPS.has(respondentGroup as FeedbackRespondentGroup)) {
+      throw new Error('Invalid respondent_group in CSV row ' + line + '.');
+    }
+
+    const ratingScore = optionalNumber(valueAt(row, 'rating_score'), 'rating_score', line);
+    let ratingScaleMin = optionalNumber(valueAt(row, 'rating_scale_min'), 'rating_scale_min', line);
+    let ratingScaleMax = optionalNumber(valueAt(row, 'rating_scale_max'), 'rating_scale_max', line);
+    if (ratingScore === null && (ratingScaleMin !== null || ratingScaleMax !== null)) {
+      throw new Error('Rating scale values require rating_score in CSV row ' + line + '.');
+    }
+    if (ratingScore !== null) {
+      ratingScaleMin ??= 1;
+      ratingScaleMax ??= 5;
+      if (ratingScaleMin >= ratingScaleMax) {
+        throw new Error('rating_scale_min must be lower than rating_scale_max in CSV row ' + line + '.');
+      }
+      if (ratingScore < ratingScaleMin || ratingScore > ratingScaleMax) {
+        throw new Error('rating_score must be within the declared rating scale in CSV row ' + line + '.');
+      }
+    }
+
     return {
       feedbackId,
       feedbackIdGenerated,
@@ -103,6 +172,12 @@ export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
       commentText,
       languageHint: rawLanguage ? rawLanguage.slice(0, 20) : null,
       ...(submittedAt ? { submittedAt } : {}),
+      responseStage,
+      formId,
+      respondentGroup: respondentGroup as FeedbackRespondentGroup | null,
+      ratingScore,
+      ratingScaleMin,
+      ratingScaleMax,
     };
   });
 }
