@@ -13,61 +13,64 @@ The repository already contains a Node.js feedback-analysis engine with CSV impo
 ## Segment checklist
 
 ### Segment 1 — Dataset and Analysis Preparation
-**Status: Implemented foundation; human annotation pending**
+**Status: Automated dataset verification passed; annotation materials and human validation deferred to final evaluation**
 
 - [x] Initial aspect and reason taxonomies exist in the shared contracts.
 - [x] Sentiment labels include positive, negative, neutral and mixed.
 - [x] Synthetic evaluation fixtures exist.
 - [x] Prepare a 150-record Indonesian synthetic dataset (100 initial, 50 follow-up) for pipeline development; expand to 150–300 distinct comments after annotation review.
-- [x] Add an annotation guide covering aspect, sentiment, reason, quote evidence, respondent group, stage, privacy and adjudication.
+- [ ] Create the annotation guide and two-annotator template; these files are not yet present in this branch and are scheduled for final evaluation.
 - [ ] Produce ground-truth labels and record who annotated each sample.
 - [ ] Double-annotate a subset and measure agreement; resolve disagreements.
 - [x] Add train/development/test splits (100/25/25) and a respondent-disjoint split manifest with a validator.
 - [ ] Keep real student data out of Git and use it only with permission and anonymization.
 
-**Acceptance:** versioned synthetic dataset, annotation guide, split manifest and automated structural/privacy-provenance checks are present. Human double annotation, agreement measurement and adjudication remain outstanding; this dataset is not research ground truth.
+**Automated verification passed:** 150 rows, 100/25/25 split, 100 initial + 50 follow-up records, unique feedback/respondent IDs, no split leakage, valid stage/form values, valid taxonomy codes and source-backed evidence quotations. Annotation materials, double annotation, agreement measurement and adjudication are deferred until final evaluation; the current labels remain provisional synthetic labels, not research ground truth.
 
 ### Segment 2 — Initial Feedback Intelligence
-**Status: Core implementation and automated tests complete; human-annotated evaluation pending**
+**Status: Core pipeline, CSV metadata persistence and rating display implemented; user-facing import metadata bug fixed; human-annotated evaluation deferred**
 
 - [x] CSV import accepts comment text and can generate missing feedback IDs.
 - [x] Preprocessing preserves source text; privacy filtering runs before LLM submission.
 - [x] Groq-based aspect extraction, aspect-level sentiment and reason extraction are implemented.
 - [x] Batch jobs are processed using BullMQ.
 - [x] Bind response metadata to stage, form ID, respondent group, survey period, service domain and taxonomy version.
-- [x] Extend CSV and orchestration regression tests for rating ranges, alternate scales, stage/form consistency, respondent-group codes, metadata persistence and separation of rating values from text-model input. Existing analysis tests cover multi-aspect, mixed/neutral output, empty text and unknown aspects.\n- [ ] Expand edge-case evaluation with a human-annotated development set, including negation and informal language.
+- [x] Extend CSV and orchestration regression tests for rating ranges, alternate scales, stage/form consistency, respondent-group codes, metadata persistence and separation of rating values from text-model input. Existing analysis tests cover multi-aspect, mixed/neutral output, empty text and unknown aspects.
+- [ ] Expand edge-case evaluation with a human-annotated development set, including negation and informal language.
 - [x] Persist optional rating scores and scale bounds alongside comments; display record ratings, rated-response count and normalized mean in batch details; keep numeric ratings out of LLM text payloads.
 - [ ] Confirm extraction reliability and result persistence against a human-annotated development set.
 
-**Automated verification:** GitHub Actions passed on commit `32aa4c219531adaaeeb1136f0b52f2046f8e60f1`, including Prisma client generation, PostgreSQL migration deployment, full workspace build, Next.js smoke test, dataset validation, API unit tests and Student 2 evaluation smoke test.\n\n**Acceptance:** each initial comment produces schema-valid aspect mentions with reason and evidence metadata; skipped/failed records are visible and do not disappear silently. Rating metadata is stored and shown separately from model-generated text analysis. Human-annotated reliability evaluation remains outstanding.
+**Verification note:** API-level tests cover metadata persistence and rating isolation from the LLM input. The web form now submits survey period and service domain; CI for the current UI update is pending.
+
+**Acceptance:** each initial comment produces schema-valid aspect mentions with reason and evidence metadata; skipped/failed records are visible and do not disappear silently. Rating metadata is stored and shown separately from model-generated text analysis. Human-annotated reliability evaluation remains outstanding.
 
 ### Segment 3 — Consolidation and Evidence Traceability
-**Status: In progress; core mechanisms exist**
+**Status: Core grouping, source validation, minority preservation and edge-case unit tests implemented; annotated-data comparison deferred**
 
 - [x] Exact evidence quotes are checked against original comments.
 - [x] Feedback references are checked against the source batch.
 - [x] Deterministic finding grouping/aggregation and minority-view preservation exist.
 - [x] Staff can approve, edit or reject findings with review history.
 - [ ] Verify unique respondent counts and sentiment distributions against ground truth.
-- [ ] Test paraphrase grouping, similar-but-distinct issues and contradictory experiences.
-- [ ] Ensure low-frequency findings remain visible and are explicitly marked.
-- [ ] Add repeatable tests for invalid quotes, missing IDs, duplicate mentions and conflicting group evidence.
-- [ ] Publish only staff-approved findings through the shared form-generation handoff.
+- [x] Add tests for paraphrases sharing taxonomy identity, similar issues with different reason categories, and contradictory mentions from one feedback record.
+- [x] Preserve single-feedback findings and flag `singleFeedbackSupport`; retain alternative sentiment views.
+- [x] Add repeatable coverage for invalid evidence exclusion, generated/missing IDs, duplicate mentions without inflated support, and contradictory sentiment handling.
+- [x] Publish only staff-approved findings through the existing shared form-generation endpoint.
 
 **Acceptance:** every accepted finding has at least one verified source quote and valid source reference; counts are computed by application code; minority feedback is retained; review history is auditable.
 
 ### Segment 4 — Problem Identification
-**Status: Not implemented**
+**Status: Deterministic API output implemented; UI review and Student 1 integration remain**
 
-- [ ] Combine initial survey ratings with comment-derived aspect, sentiment and reason findings.
-- [ ] Identify issues that need deeper investigation without relying only on frequency.
-- [ ] Distinguish service strengths, weaknesses, mixed experiences and observations.
-- [ ] Generate structured investigation objectives and respondent-group criteria.
-- [ ] Propose affected, unaffected, potentially affected and previously resolved groups.
-- [ ] Attach supporting finding IDs, evidence IDs and rationale to each target criterion.
-- [ ] Provide a reviewable output for Student 1; model suggestions must not bypass deterministic eligibility rules.
+- [x] Include declared rating context alongside approved comment-derived aspect, sentiment and reason findings; rating meaning/direction is not inferred.
+- [x] Identify weaknesses and mixed findings for follow-up based on finding type and supporting records, not frequency alone.
+- [x] Distinguish service strengths, weaknesses, mixed experiences and observations in the structured output.
+- [x] Generate structured follow-up target criteria from approved findings when group metadata is available.
+- [x] Derive target groups only from observed initial-response respondent-group metadata; do not invent missing groups.
+- [x] Attach source finding IDs, verified evidence IDs, source feedback IDs, group counts and rationale to each available target criterion.
+- [ ] Add a dedicated staff review surface and integration test for the target-criteria handoff to Student 1; Student 1 must continue to apply deterministic eligibility and consent rules.
 
-**Acceptance:** each proposed issue and target criterion can be traced to an approved finding, survey answer or explicit investigation rationale; the handoff schema is validated.
+**Current output:** `GET /api/v1/feedback-intelligence/batches/:id/problem-identification` returns approved finding summaries and traceable target criteria. Findings without respondent-group metadata are explicitly marked and receive no fabricated target groups. A dedicated staff review surface and Student 1 handoff test remain outstanding.
 
 ### Segment 5 — Detailed Feedback Intelligence
 **Status: Not implemented**
