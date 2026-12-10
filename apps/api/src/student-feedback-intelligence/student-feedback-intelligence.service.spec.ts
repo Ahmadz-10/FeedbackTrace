@@ -720,7 +720,7 @@ describe('Student 2 service orchestration', () => {
     const { service, prisma } = setup();
     prisma.consolidatedFinding.findMany.mockResolvedValueOnce([{ findingCode: 'FND-APPROVED' }] as never);
     const csv = Buffer.from(
-      'feedback_id,comment_text,response_stage,form_id,related_finding_code\\n' +
+      'feedback_id,comment_text,response_stage,form_id,related_finding_code\n' +
       'FU-1,"Antrean masih lama",follow_up,FORM-2A,FND-APPROVED',
     );
     await service.importCsv(csv, 'follow-up.csv', {}, 3);
@@ -740,7 +740,7 @@ describe('Student 2 service orchestration', () => {
     const { service, prisma } = setup();
     prisma.consolidatedFinding.findMany.mockResolvedValueOnce([]);
     const csv = Buffer.from(
-      'feedback_id,comment_text,response_stage,form_id,related_finding_code\\n' +
+      'feedback_id,comment_text,response_stage,form_id,related_finding_code\n' +
       'FU-1,"Antrean masih lama",follow_up,FORM-2A,FND-NOT-APPROVED',
     );
     await expect(service.importCsv(csv, 'follow-up.csv', {}, 3)).rejects.toBeInstanceOf(BadRequestException);
