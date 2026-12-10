@@ -73,17 +73,17 @@ The repository already contains a Node.js feedback-analysis engine with CSV impo
 **Current output:** `GET /api/v1/feedback-intelligence/batches/:id/problem-identification` returns approved finding summaries and traceable target criteria. Findings without respondent-group metadata are explicitly marked and receive no fabricated target groups. A dedicated staff review surface and Student 1 handoff test remain outstanding.
 
 ### Segment 5 — Detailed Feedback Intelligence
-**Status: Not implemented**
+**Status: Follow-up linkage, reused analysis and group comparison implemented; richer diagnostic extraction and Student 1 integration remain**
 
-- [ ] Ingest responses from Form 2A/2B/2C with stage, form, finding and respondent-group metadata.
-- [ ] Reuse the initial analysis pipeline rather than create a second classifier.
-- [ ] Extract condition, frequency, impact, reason and resolution status where the question makes them available.
-- [ ] Compare affected/unaffected and other relevant groups without exposing respondent identity.
-- [ ] Link detailed findings to their initial finding and original evidence.
-- [ ] Detect when the initial assumption is unsupported, resolved or contradicted by follow-up responses.
-- [ ] Preserve new and minority findings discovered in the follow-up round.
+- [x] Ingest responses from Form 2A/2B/2C with stage, form, optional approved initial finding reference and respondent-group metadata.
+- [x] Reuse the same initial aspect/sentiment/reason/evidence analysis pipeline for follow-up records.
+- [ ] Extend question-aware extraction for specific condition, frequency, impact and explicit resolution status. Current outputs reuse general aspect/sentiment/reason extraction and do not infer details absent from the comment.
+- [x] Compare follow-up sentiment distributions and response counts by the four respondent groups without exposing respondent identity.
+- [x] Link follow-up records to existing staff-approved initial findings using optional `related_finding_code`; return original finding, source feedback IDs and verified evidence IDs.
+- [x] Report more-positive, issue-persists or mixed/inconclusive follow-up signals, and retain unlinked or unresolved references. These signals are descriptive and do not prove resolution or causation.
+- [x] Preserve additional aspects emerging in follow-up comments in the comparison output; existing consolidation continues to retain single-feedback and minority views.
 
-**Acceptance:** detailed findings can be navigated back to the related initial issue, follow-up question, respondent group and verified source response.
+**Current output:** `GET /api/v1/feedback-intelligence/batches/:id/follow-up-assessment` compares follow-up records linked by `related_finding_code` with approved initial findings. Links are validated at import. Responses without a link remain visible and are reported separately. The current comparison is descriptive; stronger question-specific diagnostic extraction and Student 1 form-to-finding linking remain outstanding.
 
 ### Segment 6 — Integrated Assessment and Evaluation
 **Status: Partial**
