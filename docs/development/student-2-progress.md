@@ -86,19 +86,19 @@ The repository already contains a Node.js feedback-analysis engine with CSV impo
 **Current output:** `GET /api/v1/feedback-intelligence/batches/:id/follow-up-assessment` compares follow-up records linked by `related_finding_code` with approved initial findings. Links are validated at import. Responses without a link remain visible and are reported separately. The current comparison is descriptive; stronger question-specific diagnostic extraction and Student 1 form-to-finding linking remain outstanding.
 
 ### Segment 6 — Integrated Assessment and Evaluation
-**Status: Partial**
+**Status: Existing evaluation toolkit plus a new cross-batch workflow summary; formal benchmark and expert evaluation remain**
 
 - [x] Initial analysis and finding review UI exists.
 - [x] Baseline/evaluation utilities and synthetic test fixtures exist.
-- [ ] Run the complete Form 1-to-follow-up dataset through the same pipeline.
-- [ ] Add separate metrics for aspect extraction, sentiment, reason, consolidation, evidence validity, minority retention and group comparison.
+- [x] Add a cross-batch assessment endpoint that combines an initial batch with a follow-up batch and reports traceability/link coverage. Full demo execution with approved real pipeline output remains pending.
+- [x] Reuse existing aspect/sentiment/reason/evidence/consolidation metric utilities; add descriptive two-stage measures for follow-up link coverage, unlinked responses, unmatched initial criteria and newly observed aspects. These are workflow diagnostics, not model accuracy metrics.
 - [ ] Evaluate the quality of problem identification and target criteria with domain experts.
 - [ ] Evaluate usefulness of the integrated QA assessment with staff/evaluators.
 - [ ] Report error analysis and confidence limitations; do not present model confidence as calibrated truth.
-- [ ] Publish only approved consolidated findings and the documented handoff to Student 1.
+- [x] Keep initial finding handoff restricted to approved findings and document the target-criteria/follow-up contracts for Student 1.
 - [ ] Produce reproducible final evaluation report and demo scenarios.
 
-**Acceptance:** evaluation is based on the held-out annotated dataset and expert rubric; all metrics and limitations are reported; the two-stage workflow is demonstrable.
+**Remaining acceptance work:** run the entire Form 1-to-Form 2 workflow using live analysis outputs; complete human-annotated evaluation and expert/staff review at project end; report error analysis, model/prompt versions and limitations; capture reproducible demo scenarios. Synthetic workflow coverage must not be presented as research accuracy.
 
 ## Individual deliverables
 
