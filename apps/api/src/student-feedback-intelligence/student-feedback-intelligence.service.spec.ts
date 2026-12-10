@@ -725,7 +725,13 @@ describe('Student 2 service orchestration', () => {
     );
     await service.importCsv(csv, 'follow-up.csv', {}, 3);
     expect(prisma.consolidatedFinding.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: { findingCode: { in: ['FND-APPROVED'] }, reviewStatus: 'approved' },
+      where: expect.objectContaining({
+        findingCode: { in: ['FND-APPROVED'] },
+        reviewStatus: 'approved',
+        feedbackLinks: {
+          some: { feedbackRecord: { OR: [{ responseStage: 'initial' }, { formId: 'FORM-1' }] } },
+        },
+      }),
     }));
     expect(prisma.feedbackBatch.create.mock.calls[0][0].data.records.createMany.data[0].relatedFindingCode).toBe('FND-APPROVED');
   });
