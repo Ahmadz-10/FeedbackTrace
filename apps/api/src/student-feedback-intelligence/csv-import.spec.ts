@@ -15,6 +15,7 @@ describe('Student 2 CSV import validation', () => {
       responseStage: null,
       formId: null,
       respondentGroup: null,
+      relatedFindingCode: null,
       ratingScore: null,
       ratingScaleMin: null,
       ratingScaleMax: null,
@@ -121,6 +122,16 @@ describe('Student 2 rating and two-stage CSV metadata', () => {
     expect(() => parseFeedbackCsv(csv('comment_text,rating_score,rating_scale_min,rating_scale_max\nKomentar,4,5,1'))).toThrow(/lower than/);
     expect(() => parseFeedbackCsv(csv('comment_text,rating_score\nKomentar,high'))).toThrow(/numeric value/);
     expect(() => parseFeedbackCsv(csv('comment_text,rating_scale_min\nKomentar,0'))).toThrow(/require rating_score/);
+  });
+
+  it('accepts related_finding_code only for follow-up responses', () => {
+    const [row] = parseFeedbackCsv(csv(
+      'comment_text,response_stage,form_id,related_finding_code\\nFollow-up comment,follow_up,FORM-2A,FND-INITIAL-001',
+    ));
+    expect(row.relatedFindingCode).toBe('FND-INITIAL-001');
+    expect(() => parseFeedbackCsv(csv(
+      'comment_text,response_stage,form_id,related_finding_code\\nInitial comment,initial,FORM-1,FND-INITIAL-001',
+    ))).toThrow(/only allowed for follow-up/);
   });
 
   it('rejects conflicting stage/form pairs and unknown respondent groups', () => {
