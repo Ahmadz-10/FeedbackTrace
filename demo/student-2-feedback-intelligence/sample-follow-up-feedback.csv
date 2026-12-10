@@ -1,7 +1,7 @@
-feedback_id,question_id,comment_text,submitted_at,language_hint,response_stage,form_id,respondent_group,rating_score,rating_scale_min,rating_scale_max
-DEMO-FU-001,Q-FOLLOWUP-WAIT,"Saya terdampak antrean karena harus kembali ke loket pada jam istirahat.",2026-12-03,id,follow_up,FORM-2A,affected_students,2,1,5
-DEMO-FU-002,Q-FOLLOWUP-WAIT,"Saya tidak mengalami antrean panjang karena datang lebih pagi.",2026-12-03,id,follow_up,FORM-2A,unaffected_users,4,1,5
-DEMO-FU-003,Q-FOLLOWUP-DIGITAL,"Portal tidak dapat dibuka dari jaringan kampus, sehingga saya meminta bantuan petugas.",2026-12-03,id,follow_up,FORM-2B,affected_students,2,1,5
-DEMO-FU-004,Q-FOLLOWUP-DIGITAL,"Saya belum menggunakan portal untuk layanan tersebut.",2026-12-03,id,follow_up,FORM-2B,potentially_affected_students,,,
-DEMO-FU-005,Q-FOLLOWUP-INFO,"Informasi persyaratan sekarang sudah sama antara loket dan situs.",2026-12-03,id,follow_up,FORM-2C,previously_resolved_cases,5,1,5
-DEMO-FU-006,Q-FOLLOWUP-INFO,"Saya masih menemukan daftar dokumen yang berbeda.",2026-12-03,id,follow_up,FORM-2C,affected_students,2,1,5
+feedback_id,question_id,comment_text,submitted_at,language_hint,response_stage,form_id,respondent_group,rating_score,rating_scale_min,rating_scale_max,related_finding_code
+DEMO-FU-001,Q-FOLLOWUP-WAIT,"Saya terdampak antrean karena harus kembali ke loket pada jam istirahat.",2026-12-03,id,follow_up,FORM-2A,affected_students,2,1,5,
+DEMO-FU-002,Q-FOLLOWUP-WAIT,"Saya tidak mengalami antrean panjang karena datang lebih pagi.",2026-12-03,id,follow_up,FORM-2A,unaffected_users,4,1,5,
+DEMO-FU-003,Q-FOLLOWUP-DIGITAL,"Portal tidak dapat dibuka dari jaringan kampus, sehingga saya meminta bantuan petugas.",2026-12-03,id,follow_up,FORM-2B,affected_students,2,1,5,
+DEMO-FU-004,Q-FOLLOWUP-DIGITAL,"Saya belum menggunakan portal untuk layanan tersebut.",2026-12-03,id,follow_up,FORM-2B,potentially_affected_students,,,,
+DEMO-FU-005,Q-FOLLOWUP-INFO,"Informasi persyaratan sekarang sudah sama antara loket dan situs.",2026-12-03,id,follow_up,FORM-2C,previously_resolved_cases,5,1,5,
+DEMO-FU-006,Q-FOLLOWUP-INFO,"Saya masih menemukan daftar dokumen yang berbeda.",2026-12-03,id,follow_up,FORM-2C,affected_students,2,1,5,
