@@ -41,6 +41,26 @@ This runs the TF-IDF sentiment and keyword-aspect baselines against the adjudica
 
 The evaluator source is under `apps/api/src/student-feedback-intelligence/evaluation/`; the API package also exposes the `evaluate` script for direct invocation from the API workspace.
 
+## Export live batch predictions
+
+After running a completed Student 2 batch in the web app, export its stored AI outputs (not the gold labels) from PostgreSQL:
+
+```powershell
+npm run export:student-2:predictions -- --batch-code <BATCH-CODE> --gold apps/api/src/student-feedback-intelligence/datasets/v1/gold-development.jsonl --out student-2-predictions.jsonl
+```
+
+You can use `--batch-id <numeric-id>` instead of `--batch-code`. The exporter requires a completed batch, successful analysis for every record, exact feedback-ID coverage against the gold file, and unchanged original source text. It writes one JSON object per line and does not copy gold labels into the prediction file.
+
+The live analysis stores sentiment per aspect mention, while the current gold annotation format stores one overall sentiment per feedback record. The exporter uses a documented aggregate rule: any explicit mixed mention, or both positive and negative aspects, becomes mixed; otherwise it selects the present non-neutral polarity, or neutral when all mentions are neutral. Review this mapping as part of error analysis.
+
+The exported file can then be passed to the evaluator:
+
+```powershell
+npm run evaluate:student-2 -- --train apps/api/src/student-feedback-intelligence/datasets/v1/train.jsonl --test apps/api/src/student-feedback-intelligence/datasets/v1/gold-development.jsonl --predictions student-2-predictions.jsonl --out student-2-pipeline-evaluation.json
+```
+
+The prediction exporter and evaluator preserve multiple finding memberships per feedback record for pairwise consolidation scoring.
+
 ## Synthetic smoke-test fixtures
 
 The evaluator also has synthetic smoke-test fixtures under:
