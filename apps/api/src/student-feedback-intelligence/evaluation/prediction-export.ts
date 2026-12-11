@@ -9,7 +9,7 @@ export interface ExportEvidence {
 
 export interface ExportMention {
   aspectCode: string;
-  sentiment: ExportSentiment;
+  sentiment: string;
   reasonCategory: string;
   evidence: ExportEvidence[];
 }
@@ -61,7 +61,10 @@ export function aggregateMentionSentiment(mentions: readonly ExportMention[]): E
   if (!mentions.length) {
     throw new Error('Cannot aggregate sentiment: the record has no aspect mentions.');
   }
-  const sentiments = new Set(mentions.map((mention) => mention.sentiment));
+  const validSentiments = new Set(['positive', 'negative', 'neutral', 'mixed']);
+  const unknown = mentions.map((mention) => mention.sentiment).filter((value) => !validSentiments.has(value));
+  if (unknown.length) throw new Error('Unknown aspect sentiment value(s): ' + [...new Set(unknown)].join(', '));
+  const sentiments = new Set(mentions.map((mention) => mention.sentiment as ExportSentiment));
   if (sentiments.has('mixed') || (sentiments.has('positive') && sentiments.has('negative'))) return 'mixed';
   if (sentiments.has('negative')) return 'negative';
   if (sentiments.has('positive')) return 'positive';
@@ -137,7 +140,7 @@ export function buildStudent2PredictionRows(records: readonly ExportFeedbackReco
 
 export function assertPredictionRowsMatchGold(
   predictions: readonly Student2PredictionRow[],
-  goldRows: readonly Array<{ feedback_id: string; text: string }>,
+  goldRows: ReadonlyArray<{ feedback_id: string; text: string }>,
 ): void {
   const predictionIds = new Set(predictions.map((row) => row.feedback_id));
   const goldIds = new Set(goldRows.map((row) => row.feedback_id));
