@@ -4,6 +4,12 @@
 
 **Branch:** `feature/student-2-feedback-intelligence`
 
+## Latest progress update — live development batch tested
+
+The actual Groq-powered Student 2 analysis pipeline has now been run locally against the 25 adjudicated development comments. The observed batch completed with **25/25 analyzed, 0 failed/skipped, and 14 consolidated findings**. A manual spot-check of the three records visible in the supplied screenshots (S2-SYN-101 to S2-SYN-103) matched the reference aspect, sentiment, reason and evidence annotations. This is not yet a full 25-record metric result; the database-to-JSONL exporter and evaluator comparison are the next step.
+
+The follow-up assessment reported all 25 responses as unlinked. This is expected because the development extraction-test CSV intentionally left `related_finding_code` blank; it tested analysis extraction, not Form 1-to-Form 2 linkage.
+
 ## Progress at repository restructure
 
 <badge>Existing analysis foundation available · two-stage expansion still required</badge>
@@ -19,13 +25,13 @@ The repository contains a Node.js feedback-analysis engine with CSV import, priv
 - [x] Sentiment labels include positive, negative, neutral and mixed.
 - [x] Synthetic evaluation fixtures exist.
 - [x] Prepare a 150-record Indonesian synthetic dataset (100 initial, 50 follow-up) for pipeline development; expand to 150–300 distinct comments after annotation review.
-- [ ] Create the annotation guide and two-annotator template; these files are not yet present in this branch and are scheduled for final evaluation.
-- [ ] Produce ground-truth labels and record who annotated each sample.
-- [ ] Double-annotate a subset and measure agreement; resolve disagreements.
+- [x] Create the annotation guide and two-annotator workbook; the guide is in the repository and the adjudicated development workbook has been used to produce the 25-row gold file.
+- [x] Produce adjudicated development ground-truth labels for 25 records; training and held-out test gold labels remain outstanding.
+- [x] Double-annotate and adjudicate the 25-record development subset; annotate training and held-out test subsets before formal research evaluation.
 - [x] Add train/development/test splits (100/25/25) and a respondent-disjoint split manifest with a validator.
 - [ ] Keep real student data out of Git and use it only with permission and anonymization.
 
-**Automated verification passed:** 150 rows, 100/25/25 split, 100 initial + 50 follow-up records, unique feedback/respondent IDs, no split leakage, valid stage/form values, valid taxonomy codes and source-backed evidence quotations. Annotation materials, double annotation, agreement measurement and adjudication are deferred until final evaluation; the current labels remain provisional synthetic labels, not research ground truth.
+**Automated verification passed:** 150 rows, 100/25/25 split, 100 initial + 50 follow-up records, unique feedback/respondent IDs, no split leakage, valid stage/form values, valid taxonomy codes and source-backed evidence quotations. The 25-record development subset has two-annotator adjudicated labels and a gold JSONL file. The wider synthetic training/test labels remain provisional; synthetic adjudicated results are development diagnostics, not evidence of real UMB performance.
 
 ### Segment 2 — Initial Feedback Intelligence
 **Status: Core pipeline, metadata/rating UI and automated regression tests implemented; human-annotated reliability evaluation deferred**
@@ -40,7 +46,7 @@ The repository contains a Node.js feedback-analysis engine with CSV import, priv
 - [x] Persist optional rating scores and scale bounds alongside comments; display record ratings, rated-response count and normalized mean in batch details; keep numeric ratings out of LLM text payloads.
 - [ ] Confirm extraction reliability and result persistence against a human-annotated development set.
 
-**Verification note:** API-level tests cover metadata persistence and rating isolation from the LLM input. The web form submits survey period and service domain, explains stage/form/group metadata, and labels normalized ratings as scale positions rather than satisfaction percentages. Latest CI run is pending.
+**Verification note:** API-level tests cover metadata persistence and rating isolation from the LLM input. The web form submits survey period and service domain, explains stage/form/group metadata, and labels normalized ratings as scale positions rather than satisfaction percentages. Latest CI run passed on the preceding repository commit; the next commit will trigger another run.
 
 **Acceptance:** each initial comment produces schema-valid aspect mentions with reason and evidence metadata; skipped/failed records are visible and do not disappear silently. Rating metadata is stored and shown separately from model-generated text analysis. Human-annotated reliability evaluation remains outstanding.
 
@@ -86,21 +92,23 @@ The repository contains a Node.js feedback-analysis engine with CSV import, priv
 **Current output:** `GET /api/v1/feedback-intelligence/batches/:id/follow-up-assessment` compares follow-up records linked by `related_finding_code` with approved initial findings. Links are validated at import. Responses without a link remain visible and are reported separately. The current comparison is descriptive; stronger question-specific diagnostic extraction and Student 1 form-to-finding linking remain outstanding.
 
 ### Segment 6 — Integrated Assessment and Evaluation
-**Status: Cross-batch integrated assessment API and dashboard control implemented; full demo run and formal evaluation remain**
+**Status: Cross-batch assessment and automated CI pass; actual Groq development batch completed; quantitative comparison/export and formal evaluation remain**
 
 - [x] Initial analysis and finding review UI exists.
 - [x] Baseline/evaluation utilities and synthetic test fixtures exist.
+- [x] Run the actual Groq analysis on the 25 adjudicated development feedback rows; observed 25 analyzed, 0 failed/skipped and 14 consolidated findings.
 - [x] Add a cross-batch assessment endpoint that combines an initial batch with a follow-up batch and reports traceability/link coverage. Full demo execution with approved real pipeline output remains pending.
 - [x] Reuse existing aspect/sentiment/reason/evidence/consolidation metric utilities; add descriptive two-stage measures for follow-up link coverage, unlinked responses, unmatched initial criteria and newly observed aspects. These are workflow diagnostics, not model accuracy metrics.
 - [ ] Evaluate the quality of problem identification and target criteria with domain experts.
 - [ ] Evaluate usefulness of the integrated QA assessment with staff/evaluators.
 - [ ] Report error analysis and confidence limitations; do not present model confidence as calibrated truth.
 - [x] Keep initial finding handoff restricted to approved findings and document the target-criteria/follow-up contracts for Student 1.
+- [ ] Export actual AI predictions from the completed development batch and compare all 25 records against adjudicated gold.
 - [ ] Produce reproducible final evaluation report and demo scenarios.
 
 **Current integration:** `GET /api/v1/feedback-intelligence/batches/:initialBatchId/integrated-assessment/:followUpBatchId` and the dashboard selector summarize a selected pair of separately imported batches, including approved findings, target criteria, follow-up link coverage, unmatched responses and new aspects.
 
-**Remaining acceptance work:** run the entire Form 1-to-Form 2 workflow using live analysis outputs; complete human-annotated evaluation and expert/staff review at project end; report error analysis, model/prompt versions and limitations; capture reproducible demo scenarios. Synthetic workflow coverage must not be presented as research accuracy.
+**Remaining acceptance work:** export and evaluate the current live development batch; run the entire Form 1-to-Form 2 workflow using approved live findings; complete human-annotated training/held-out-test evaluation and expert/staff review at project end; report error analysis, model/prompt versions and limitations; capture reproducible demo scenarios. Synthetic workflow coverage must not be presented as research accuracy.
 
 ## Individual deliverables
 
