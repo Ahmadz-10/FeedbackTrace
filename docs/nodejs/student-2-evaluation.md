@@ -59,7 +59,7 @@ The exported file can then be passed to the evaluator:
 npm run evaluate:student-2 -- --train apps/api/src/student-feedback-intelligence/datasets/v1/train.jsonl --test apps/api/src/student-feedback-intelligence/datasets/v1/gold-development.jsonl --predictions student-2-predictions.jsonl --out student-2-pipeline-evaluation.json
 ```
 
-The prediction exporter and evaluator preserve multiple finding memberships per feedback record for pairwise consolidation scoring.
+The exporter preserves multiple finding memberships per feedback record. Because the current gold annotations assign only one group ID per comment, the evaluator deliberately omits partition-based consolidation metrics when predictions contain overlapping memberships rather than reporting a misleading score. A multi-membership gold annotation scheme would be needed for a valid overlap-aware consolidation score.
 
 ## Synthetic smoke-test fixtures
 
