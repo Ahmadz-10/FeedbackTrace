@@ -129,7 +129,7 @@ describe('Student 2 pipeline evaluation', () => {
       finding_group_id: undefined,
     }));
     const result = evaluateStudentFeedbackIntelligencePipeline(gold, multiGroupPredictions);
-    expect(result.consolidation?.f1).toBe(1);
+    expect(result.consolidation).toBeNull();
   });
 
   it('rejects missing or extra prediction IDs rather than evaluating misaligned rows', () => {
