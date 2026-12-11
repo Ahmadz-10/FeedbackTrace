@@ -29,6 +29,12 @@ The API module, source directory, contracts, and UI are now named Student Feedba
 
 Only findings with `reviewStatus = approved` are returned from the handoff endpoint.
 
+## Batch deletion
+
+A staff user can delete any inactive batch, including batches whose findings have already been approved, edited or rejected. Deletion permanently removes the batch's feedback records, analysis results, evidence, consolidated findings and their review history through the database cascade. Approved findings from that batch will no longer be available through the Student 1 handoff endpoint; any follow-up records referring to those findings may consequently appear unlinked or unresolved.
+
+The dashboard displays a warning and asks for confirmation before sending the delete request. A batch in `queueing`, `pending` or `processing` state, or one with a queued/running BullMQ job, remains protected from deletion. Wait for analysis to finish before deleting it.
+
 ## CSV import format
 
 Required field: `comment_text`.
