@@ -69,7 +69,7 @@ export type ImportBatchInput = z.infer<typeof importBatchSchema>;
 export type StudentFeedbackIntelligenceReviewInput = z.infer<typeof studentFeedbackIntelligenceReviewSchema>;
 
 export const STUDENT_FEEDBACK_INTELLIGENCE_SCHEMA_VERSION = '1.0';
-export const STUDENT_FEEDBACK_INTELLIGENCE_PROMPT_VERSION = 'extraction_v3';
+export const STUDENT_FEEDBACK_INTELLIGENCE_PROMPT_VERSION = 'extraction_v4';
 export const STUDENT_FEEDBACK_INTELLIGENCE_PIPELINE_VERSION = 'student-feedback-intelligence-node-1.1.0';
 
 export const ASPECT_TAXONOMY = [
