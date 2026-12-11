@@ -8,13 +8,15 @@
     "follow_up": 50,
     "train": 100,
     "development": 25,
-    "test": 25
+    "test": 25,
+    "adjudicated_development_gold": 25
   },
   "split_strategy": "Respondent-disjoint. Each record has a unique synthetic respondent_id; all records from a respondent must remain in one split.",
   "files": {
     "train": "train.jsonl",
     "development": "development.jsonl",
-    "test": "test.jsonl"
+    "test": "test.jsonl",
+    "adjudicated_development_gold": "gold-development.jsonl"
   },
-  "label_status": "provisional synthetic labels; manual double annotation and adjudication required before research claims"
+  "label_status": "The original train/development/test labels are provisional synthetic labels. gold-development.jsonl contains adjudicated annotations for the 25 development feedback IDs from the annotation workbook. It is suitable for development diagnostics, not a representative real-world research test set."
 }
