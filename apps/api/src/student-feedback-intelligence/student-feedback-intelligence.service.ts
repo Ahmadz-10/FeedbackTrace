@@ -255,13 +255,6 @@ export class StudentFeedbackIntelligenceService {
       throw new ConflictException('An active or queued batch cannot be deleted. Wait for analysis to finish first.');
     }
 
-    const reviewCount = await this.prisma.findingReview.count({
-      where: { finding: { batchId: id } },
-    });
-    if (reviewCount > 0) {
-      throw new ConflictException('This batch contains staff-reviewed findings and cannot be deleted.');
-    }
-
     if (batch.aiJobId) {
       const job = await this.queue.getJob(batch.aiJobId);
       if (job) {
