@@ -27,6 +27,9 @@ function assertUniqueIds(rows: readonly PipelineEvaluationRow[], label: string):
 
 
 function groupRows(rows: readonly PipelineEvaluationRow[]): string[][] | null {
+  // Gold currently contains one adjudicated group ID per feedback record.
+  // Do not calculate partition metrics against overlapping multi-finding predictions.
+  if (rows.some((row) => (row.finding_group_ids?.length ?? 0) > 1)) return null;
   if (rows.some((row) => row.finding_group_ids === undefined && !row.finding_group_id)) return null;
   const groups = new Map<string, string[]>();
   for (const row of rows) {
