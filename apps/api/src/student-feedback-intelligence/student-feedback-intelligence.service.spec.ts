@@ -256,6 +256,8 @@ describe('Student 2 service orchestration', () => {
     prisma.feedbackBatch.findUnique.mockResolvedValueOnce({
       ...batch, status: 'completed', _count: { records: 2, findings: 1 },
     });
+    // Simulate an approval/review row that previously blocked deletion.
+    prisma.findingReview.count.mockResolvedValueOnce(1);
 
     const result = await service.deleteBatch(7);
 
