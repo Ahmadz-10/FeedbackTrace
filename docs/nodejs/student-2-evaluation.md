@@ -61,6 +61,10 @@ npm run evaluate:student-2 -- --train apps/api/src/student-feedback-intelligence
 
 The exporter preserves multiple finding memberships per feedback record. Because the current gold annotations assign only one group ID per comment, the evaluator deliberately omits partition-based consolidation metrics when predictions contain overlapping memberships rather than reporting a misleading score. A multi-membership gold annotation scheme would be needed for a valid overlap-aware consolidation score.
 
+## Interpreting evidence metrics
+
+The evaluator reports exact quote agreement separately from source validity. A quote can be a valid, contiguous excerpt from the original comment and still differ from the human annotator's selected span. Therefore, a lower exact-match score does not by itself prove that the AI selected unsupported evidence. Review mismatched spans in context and decide whether each quote independently supports the assigned aspect and reason. Keep exact agreement as a reproducible strict metric, but use human adjudication to assess semantic sufficiency and unnecessary context.
+
 ## Synthetic smoke-test fixtures
 
 The evaluator also has synthetic smoke-test fixtures under:
