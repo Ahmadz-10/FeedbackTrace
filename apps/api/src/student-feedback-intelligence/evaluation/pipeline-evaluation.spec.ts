@@ -121,6 +121,17 @@ describe('Student 2 pipeline evaluation', () => {
     expect(result.consolidation?.f1).toBeLessThan(1);
   });
 
+  it('supports predictions belonging to multiple finding groups', () => {
+    const multiGroupPredictions = predictions.map((row) => ({
+      ...row,
+      finding_group_ids: row.feedback_id === 'F-1' ? ['P-SPEED', 'P-STAFF'] :
+        row.feedback_id === 'F-2' ? ['P-SPEED'] : ['P-STAFF'],
+      finding_group_id: undefined,
+    }));
+    const result = evaluateStudentFeedbackIntelligencePipeline(gold, multiGroupPredictions);
+    expect(result.consolidation?.f1).toBe(1);
+  });
+
   it('rejects missing or extra prediction IDs rather than evaluating misaligned rows', () => {
     expect(() => evaluateStudentFeedbackIntelligencePipeline(gold, predictions.slice(1))).toThrow(/exactly match gold IDs/);
     expect(() => evaluateStudentFeedbackIntelligencePipeline(gold, [...predictions, predictions[0]]))
