@@ -26,7 +26,8 @@
     "test": "npm run test --workspace @feedbacktrace/api",
     "db:deploy": "npm run db:deploy --workspace @feedbacktrace/database",
     "evaluate:student-2": "npm run evaluate --workspace @feedbacktrace/api --",
-    "validate:student-2:dataset": "node scripts/student-2/validate-dataset.mjs"
+    "validate:student-2:dataset": "node scripts/student-2/validate-dataset.mjs",
+    "export:student-2:predictions": "npm run export:predictions --workspace @feedbacktrace/api --"
   },
   "devDependencies": {
     "typescript": "^5.8.3",
