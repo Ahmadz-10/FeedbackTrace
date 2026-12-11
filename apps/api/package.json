@@ -12,7 +12,7 @@
     "seed:staff": "tsx scripts/create-staff.ts",
     "test": "vitest run",
     "evaluate": "tsx src/student-feedback-intelligence/evaluation/run-evaluation.ts",
-    "export:predictions": "tsx scripts/export-student-2-predictions.ts"
+    "export:predictions": "tsx src/student-feedback-intelligence/evaluation/export-batch-predictions.ts"
   },
   "dependencies": {
     "@feedbacktrace/contracts": "*",
