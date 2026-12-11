@@ -24,10 +24,17 @@ const PROMPT_RULES = [
   'Assign sentiment independently to each aspect, not to the comment as a whole. Use mixed only when the same aspect has both positive and negative evidence that cannot be separated.',
   'Treat negation, contrast, intensifiers, informal Indonesian, spelling errors, and context carefully; do not infer praise from a negated phrase or criticism from a positive phrase.',
   'Use neutral for factual statements without evaluative polarity. Do not force neutral statements into positive or negative categories.',
+  'Distinguish staff professionalism from staff responsiveness: use staff_professionalism for courtesy, politeness, friendliness, respect, and professional/helpful manner. Use staff_responsiveness only when the comment describes whether or how promptly staff answer, reply, respond to requests, or handle questions/complaints. Friendliness or helpful manner alone is not evidence of responsiveness.',
+  'For example, "Petugas melayani dengan ramah dan membantu" supports staff_professionalism. "Petugas belum membalas pertanyaan saya" supports staff_responsiveness. Do not assign both unless the comment contains separate evidence for both dimensions.',
+  'Distinguish digital service usability from service availability: use digital_service_usability for difficulty opening, logging into, navigating, or operating a portal, website, application, or digital system. Use service_availability for whether a service is offered, open, staffed, has available capacity, or is available at the stated time.',
+  'For example, "Portal akademik sering gagal dibuka" supports digital_service_usability. A service counter being closed during its announced operating hours supports service_availability. Do not label every technical access problem as general service availability.',
+  'Use information_consistency when information or announcements conflict with one another or with the actual service arrangement. Add service_availability as well only when the comment also describes an actual mismatch in whether/when the service is available, not merely because a schedule is mentioned.',
+  'Choose evidence that directly supports the specific aspect and reason. Prefer the shortest complete contiguous phrase or clause that preserves the necessary actor, action, and condition. Do not return a fragment so short that its meaning is unclear, and do not include unrelated trailing context or the whole comment when a smaller complete excerpt is sufficient.',
+  'Prefer one strong evidence quote per mention. Add more than one quote only when separate parts of the comment are both necessary to support that same mention.',
+  'Evidence quotes must be exact, contiguous substrings copied from the supplied comment, including punctuation and masked characters when present. Never paraphrase, normalize spelling, or add words that are not in the source.',
   'Never fabricate quotes, facts, names, policies, personal identifiers, or unsupported reasons.',
   'Do not repeat personal data. Any masked █ characters in the comment are intentional privacy redactions; never attempt to reconstruct them.',
   'Use only the allowed aspect and reason codes unless proposed aspects are enabled.',
-  'Evidence quotes must be exact, contiguous substrings copied from the supplied comment, including its masked characters when present.',
 ] as const;
 
 export const STUDENT_FEEDBACK_INTELLIGENCE_EXTRACTION_PROMPT = [
