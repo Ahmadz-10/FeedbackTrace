@@ -18,5 +18,5 @@
     "test": "test.jsonl",
     "adjudicated_development_gold": "gold-development.jsonl"
   },
-  "label_status": "The original train/development/test labels are provisional synthetic labels. gold-development.jsonl contains adjudicated annotations for the 25 development feedback IDs from the annotation workbook. It is suitable for development diagnostics, not a representative real-world research test set."
+  "label_status": "The original train/development/test labels are provisional synthetic labels; development gold annotations are adjudicated, while human double annotation and adjudication remain required for the training and test gold sets before formal research claims."
 }
