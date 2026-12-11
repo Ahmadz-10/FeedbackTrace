@@ -251,14 +251,21 @@ describe('Student 2 service orchestration', () => {
     expect(prisma.feedbackBatch.delete).not.toHaveBeenCalled();
   });
 
-  it('does not delete a batch containing staff-reviewed findings', async () => {
+  it('deletes a batch even when its findings have been approved or reviewed', async () => {
     const { service, prisma, queue, batch } = setup();
-    prisma.feedbackBatch.findUnique.mockResolvedValueOnce({ ...batch, status: 'failed' });
-    prisma.findingReview.count.mockResolvedValueOnce(1);
+    prisma.feedbackBatch.findUnique.mockResolvedValueOnce({
+      ...batch, status: 'completed', _count: { records: 2, findings: 1 },
+    });
 
-    await expect(service.deleteBatch(7)).rejects.toBeInstanceOf(ConflictException);
-    expect(queue.getJob).not.toHaveBeenCalled();
-    expect(prisma.feedbackBatch.delete).not.toHaveBeenCalled();
+    const result = await service.deleteBatch(7);
+
+    expect(queue.getJob).toHaveBeenCalledWith('job-7');
+    expect(prisma.findingReview.count).not.toHaveBeenCalled();
+    expect(prisma.feedbackBatch.delete).toHaveBeenCalledWith({ where: { id: 7 } });
+    expect(result).toEqual({
+      batchId: 7, batchCode: 'BATCH-TEST', deleted: true,
+      deletedRecords: 2, deletedFindings: 1,
+    });
   });
 
   it('does not delete a batch whose BullMQ job is still queued or running', async () => {
