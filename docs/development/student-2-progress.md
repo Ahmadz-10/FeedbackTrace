@@ -6,7 +6,7 @@
 
 ## Latest progress update — live development batch tested
 
-The actual Groq-powered Student 2 analysis pipeline has now been run locally against the 25 adjudicated development comments. The observed batch completed with **25/25 analyzed, 0 failed/skipped, and 14 consolidated findings**. A manual spot-check of the three records visible in the supplied screenshots (S2-SYN-101 to S2-SYN-103) matched the reference aspect, sentiment, reason and evidence annotations. This is not yet a full 25-record metric result; the database-to-JSONL exporter and evaluator comparison are the next step.
+The actual Groq-powered Student 2 analysis pipeline has now been run locally against the 25 adjudicated development comments. The observed batch completed with **25/25 analyzed, 0 failed/skipped, and 14 consolidated findings**. A manual spot-check of the three records visible in the supplied screenshots (S2-SYN-101 to S2-SYN-103) matched the reference aspect, sentiment, reason and evidence annotations. A database-to-JSONL prediction exporter has now been implemented and added to the API build; the full 25-record prediction comparison remains to be run locally.
 
 The follow-up assessment reported all 25 responses as unlinked. This is expected because the development extraction-test CSV intentionally left `related_finding_code` blank; it tested analysis extraction, not Form 1-to-Form 2 linkage.
 
@@ -34,7 +34,7 @@ The repository contains a Node.js feedback-analysis engine with CSV import, priv
 **Automated verification passed:** 150 rows, 100/25/25 split, 100 initial + 50 follow-up records, unique feedback/respondent IDs, no split leakage, valid stage/form values, valid taxonomy codes and source-backed evidence quotations. The 25-record development subset has two-annotator adjudicated labels and a gold JSONL file. The wider synthetic training/test labels remain provisional; synthetic adjudicated results are development diagnostics, not evidence of real UMB performance.
 
 ### Segment 2 — Initial Feedback Intelligence
-**Status: Core pipeline, metadata/rating UI and automated regression tests implemented; human-annotated reliability evaluation deferred**
+**Status: Core pipeline and automated regression tests implemented; live Groq run completed on 25 gold-development records; full metric comparison remains**
 
 - [x] CSV import accepts comment text and can generate missing feedback IDs.
 - [x] Preprocessing preserves source text; privacy filtering runs before LLM submission.
@@ -44,7 +44,7 @@ The repository contains a Node.js feedback-analysis engine with CSV import, priv
 - [x] Extend CSV and orchestration regression tests for rating ranges, alternate scales, stage/form consistency, respondent-group codes, metadata persistence and separation of rating values from text-model input. Existing analysis tests cover multi-aspect, mixed/neutral output, empty text and unknown aspects.
 - [ ] Expand edge-case evaluation with a human-annotated development set, including negation and informal language.
 - [x] Persist optional rating scores and scale bounds alongside comments; display record ratings, rated-response count and normalized mean in batch details; keep numeric ratings out of LLM text payloads.
-- [ ] Confirm extraction reliability and result persistence against a human-annotated development set.
+- [x] Run and persist a live Groq analysis batch for the 25 adjudicated development records (25 analyzed, 0 failed/skipped); full comparison against all gold labels remains pending.
 
 **Verification note:** API-level tests cover metadata persistence and rating isolation from the LLM input. The web form submits survey period and service domain, explains stage/form/group metadata, and labels normalized ratings as scale positions rather than satisfaction percentages. Latest CI run passed on the preceding repository commit; the next commit will trigger another run.
 
@@ -92,7 +92,7 @@ The repository contains a Node.js feedback-analysis engine with CSV import, priv
 **Current output:** `GET /api/v1/feedback-intelligence/batches/:id/follow-up-assessment` compares follow-up records linked by `related_finding_code` with approved initial findings. Links are validated at import. Responses without a link remain visible and are reported separately. The current comparison is descriptive; stronger question-specific diagnostic extraction and Student 1 form-to-finding linking remain outstanding.
 
 ### Segment 6 — Integrated Assessment and Evaluation
-**Status: Cross-batch assessment and automated CI pass; actual Groq development batch completed; quantitative comparison/export and formal evaluation remain**
+**Status: Cross-batch assessment and actual Groq development batch completed; prediction exporter implemented; quantitative comparison and formal evaluation remain**
 
 - [x] Initial analysis and finding review UI exists.
 - [x] Baseline/evaluation utilities and synthetic test fixtures exist.
@@ -103,12 +103,12 @@ The repository contains a Node.js feedback-analysis engine with CSV import, priv
 - [ ] Evaluate usefulness of the integrated QA assessment with staff/evaluators.
 - [ ] Report error analysis and confidence limitations; do not present model confidence as calibrated truth.
 - [x] Keep initial finding handoff restricted to approved findings and document the target-criteria/follow-up contracts for Student 1.
-- [ ] Export actual AI predictions from the completed development batch and compare all 25 records against adjudicated gold.
+- [x] Implement the database-to-JSONL exporter, with exact gold ID/text matching and support for multi-finding membership.\n- [ ] Run the exporter on the completed local development batch and compare all 25 records against adjudicated gold.
 - [ ] Produce reproducible final evaluation report and demo scenarios.
 
 **Current integration:** `GET /api/v1/feedback-intelligence/batches/:initialBatchId/integrated-assessment/:followUpBatchId` and the dashboard selector summarize a selected pair of separately imported batches, including approved findings, target criteria, follow-up link coverage, unmatched responses and new aspects.
 
-**Remaining acceptance work:** export and evaluate the current live development batch; run the entire Form 1-to-Form 2 workflow using approved live findings; complete human-annotated training/held-out-test evaluation and expert/staff review at project end; report error analysis, model/prompt versions and limitations; capture reproducible demo scenarios. Synthetic workflow coverage must not be presented as research accuracy.
+**Remaining acceptance work:** run the exporter and evaluate the current live development batch; run the entire Form 1-to-Form 2 workflow using approved live findings; complete human-annotated training/held-out-test evaluation and expert/staff review at project end; report error analysis, model/prompt versions and limitations; capture reproducible demo scenarios. Synthetic workflow coverage must not be presented as research accuracy.
 
 ## Individual deliverables
 
