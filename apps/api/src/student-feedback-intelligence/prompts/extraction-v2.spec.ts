@@ -45,8 +45,18 @@ describe('Student 2 extraction prompt guidance', () => {
     expect(prompt).toContain('Never paraphrase, normalize spelling, or add words that are not in the source.');
   });
 
-  it('explains when information consistency and availability may both apply', () => {
-    expect(prompt).toContain('Use information_consistency when information or announcements conflict');
-    expect(prompt).toContain('Add service_availability as well only when the comment also describes an actual mismatch');
+  it('assigns both aspects when an announced service schedule is inconsistent', () => {
+    expect(prompt).toContain('assign BOTH information_consistency and service_availability');
+    expect(prompt).toContain('Jadwal layanan tidak sesuai dengan informasi yang diumumkan');
+    expect(prompt).toContain('Do not require the comment to additionally say that the counter was closed');
+    expect(prompt).toContain('A neutral statement of an opening time without a stated mismatch supports service_availability only.');
+  });
+
+  it('requires a final minimality pass while preserving meaningful context', () => {
+    expect(prompt).toContain('Perform a mandatory minimality pass on every evidence quote');
+    expect(prompt).toContain('setelah mencoba layanan secara daring');
+    expect(prompt).toContain('pada hari kerja biasa');
+    expect(prompt).toContain('Preserve a context phrase such as "setelah perkuliahan"');
+    expect(prompt).toContain('Jam layanan mudah dijangkau setelah perkuliahan".');
   });
 });

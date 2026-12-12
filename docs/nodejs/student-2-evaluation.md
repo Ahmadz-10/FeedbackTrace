@@ -17,6 +17,15 @@ Evaluation is meaningful only when expected labels come from a manually reviewed
 
 Optional metrics are omitted when the required gold annotations are absent. Missing metrics are not perfect scores.
 
+## Current extraction prompt version
+
+The current Student 2 extraction prompt version is `extraction_v6`. It makes two focused changes based on the v5 development-set diagnostic:
+
+- An announced service-hours or schedule mismatch is explicitly classified as both `information_consistency` and `service_availability`.
+- Evidence selection performs a final minimality pass, removing incidental trailing context while preserving context that changes the meaning of the claim (for example, `setelah perkuliahan`).
+
+Prompt regression tests verify that these instructions and examples are present. Passing those tests does not measure the live model's accuracy. Verify the change with a fresh completed batch, export its predictions, and evaluate them against the same gold-development file; do not reuse an earlier batch's predictions.
+
 ## JSONL records
 
 Use one JSON object per line. Each record requires a unique `feedback_id`, original `text`, sentiment label, and an `aspects` array. Optional fields include `reason_categories`, `evidence_quotes`, `evidence`, `finding_group_id`, `single_feedback_support`, `minority_feedback_ids`, `expected_reference_feedback_ids`, and `reference_feedback_ids`.
