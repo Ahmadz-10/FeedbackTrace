@@ -57,9 +57,10 @@ export function buildProblemIdentification(findings: ProblemIdentificationFindin
       const respondentGroupCounts: Record<string, number> = {};
       for (const group of GROUP_ORDER) respondentGroupCounts[group] = 0;
       for (const record of records) {
-        const rawGroups = Array.isArray(record.respondentGroups)
-          ? record.respondentGroups
-          : record.respondentGroup ? [record.respondentGroup] : [];
+        const rawGroups = [
+          ...(Array.isArray(record.respondentGroups) ? record.respondentGroups : []),
+          ...(record.respondentGroup ? [record.respondentGroup] : []),
+        ];
         for (const group of new Set(rawGroups)) {
           if (typeof group === 'string' && GROUP_ORDER.includes(group as typeof GROUP_ORDER[number])) {
             respondentGroupCounts[group] += 1;
