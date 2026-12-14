@@ -188,7 +188,7 @@ export function buildFollowUpAssessment(
         if (relationship.reviewRequired) relationshipReviewRequiredCount += 1;
         if (relationship.reviewStatus === 'accepted' || relationship.reviewStatus === 'reclassified' || relationship.reviewStatus === 'rejected') {
           relationshipReviewedCount += 1;
-          relationshipReviewRequiredCount = Math.max(0, relationshipReviewRequiredCount - 1);
+          if (relationship.reviewRequired) relationshipReviewRequiredCount = Math.max(0, relationshipReviewRequiredCount - 1);
         }
       }
 
@@ -260,7 +260,7 @@ export function buildFollowUpAssessment(
       sourceFeedbackIds: linkedRecords.map((record) => record.feedbackId).sort(),
       supportingEvidenceIds: [...evidenceIds].sort((a, b) => a - b),
       additionalAspects,
-      interpretation: 'Descriptive comparison only. Relationship classifications are provisional until staff review. Resolution requires explicit resolution evidence; sentiment alone is insufficient. Group response coverage is calculated only when an eligible/invited denominator is supplied. Group counts under five unique respondents carry a small-sample warning. Review original comments, question wording, and minority views before drawing conclusions.',
+      interpretation: 'Descriptive comparison only. Relationship classifications are provisional until staff review. Resolution requires explicit resolution evidence; positive sentiment alone does not prove that an issue was resolved. Group response coverage is calculated only when an eligible/invited denominator is supplied. Group counts under five unique respondents carry a small-sample warning. Review original comments, question wording, and minority views before drawing conclusions.',
     };
   });
 
