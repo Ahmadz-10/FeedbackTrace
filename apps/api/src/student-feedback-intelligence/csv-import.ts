@@ -13,6 +13,10 @@ export interface FeedbackCsvRecord {
   feedbackId: string;
   feedbackIdGenerated: boolean;
   questionId: string | null;
+  questionText: string | null;
+  diagnosticDimension: 'condition' | 'frequency' | 'impact' | 'reason' | 'resolution_status' | null;
+  respondentId: string | null;
+  respondentGroups: FeedbackRespondentGroup[];
   commentText: string;
   languageHint: string | null;
   submittedAt?: Date;
@@ -26,6 +30,7 @@ export interface FeedbackCsvRecord {
 }
 
 const FORM_IDS = new Set(['FORM-1', 'FORM-2A', 'FORM-2B', 'FORM-2C']);
+const DIAGNOSTIC_DIMENSIONS = new Set(['condition', 'frequency', 'impact', 'reason', 'resolution_status']);
 const RESPONDENT_GROUPS = new Set<FeedbackRespondentGroup>([
   'affected_students',
   'unaffected_users',
@@ -103,6 +108,19 @@ export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
 
     const rawQuestionId = valueAt(row, 'question_id').trim();
     const questionId = rawQuestionId || null;
+    const questionText = valueAt(row, 'question_text').trim() || null;
+    const rawDiagnosticDimension = valueAt(row, 'diagnostic_dimension').trim().toLowerCase();
+    const diagnosticDimension = rawDiagnosticDimension || null;
+    if (diagnosticDimension && !DIAGNOSTIC_DIMENSIONS.has(diagnosticDimension)) {
+      throw new Error('Invalid diagnostic_dimension in CSV row ' + line + '. Use condition, frequency, impact, reason, or resolution_status.');
+    }
+    if (questionText && questionText.length > 2000) {
+      throw new Error('question_text exceeds the 2,000-character limit in CSV row ' + line + '.');
+    }
+    const respondentId = valueAt(row, 'respondent_id').trim() || null;
+    if (respondentId && respondentId.length > 100) {
+      throw new Error('respondent_id exceeds the 100-character limit in CSV row ' + line + '. Use a pseudonymous identifier only.');
+    }
     const commentText = valueAt(row, 'comment_text');
 
     if (seen.has(feedbackId)) throw new Error('Duplicate feedback_id in CSV row ' + line + '.');
@@ -145,9 +163,17 @@ export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
 
     const rawGroup = valueAt(row, 'respondent_group').trim().toLowerCase();
     const respondentGroup = rawGroup || null;
+    const rawGroups = valueAt(row, 'respondent_groups').trim().toLowerCase();
+    const respondentGroups = [...new Set((rawGroups ? rawGroups.split(/[;|]/) : rawGroup ? [rawGroup] : [])
+      .map((group) => group.trim()).filter(Boolean))] as FeedbackRespondentGroup[];
     if (respondentGroup && !RESPONDENT_GROUPS.has(respondentGroup as FeedbackRespondentGroup)) {
       throw new Error('Invalid respondent_group in CSV row ' + line + '.');
     }
+    const invalidGroups = respondentGroups.filter((group) => !RESPONDENT_GROUPS.has(group));
+    if (invalidGroups.length) {
+      throw new Error('Invalid respondent_groups in CSV row ' + line + ': ' + invalidGroups.join(', ') + '.');
+    }
+    if (respondentGroups.length > 4) throw new Error('A feedback record may belong to at most four respondent groups.');
 
     const relatedFindingCode = valueAt(row, 'related_finding_code').trim() || null;
     if (relatedFindingCode && relatedFindingCode.length > 100) {
@@ -178,6 +204,10 @@ export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
       feedbackId,
       feedbackIdGenerated,
       questionId,
+      questionText,
+      diagnosticDimension: diagnosticDimension as FeedbackCsvRecord['diagnosticDimension'],
+      respondentId,
+      respondentGroups,
       commentText,
       languageHint: rawLanguage ? rawLanguage.slice(0, 20) : null,
       ...(submittedAt ? { submittedAt } : {}),
