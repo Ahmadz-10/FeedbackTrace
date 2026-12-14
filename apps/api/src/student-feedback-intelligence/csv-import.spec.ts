@@ -141,7 +141,7 @@ describe('Student 2 rating and two-stage CSV metadata', () => {
 
   it('imports question wording, diagnostic focus and pseudonymous respondent groups', () => {
     const [row] = parseFeedbackCsv(csv(
-      'feedback_id,comment_text,response_stage,form_id,question_text,diagnostic_dimension,respondent_id,respondent_groups\\n' +
+      'feedback_id,comment_text,response_stage,form_id,question_text,diagnostic_dimension,respondent_id,respondent_groups\n' +
       'F-2,Antrean masih lama,follow_up,FORM-2A,"Seberapa sering Anda mengalami antrean panjang?",frequency,R-100,affected_students;potentially_affected_students',
     ));
     expect(row).toMatchObject({
@@ -154,22 +154,22 @@ describe('Student 2 rating and two-stage CSV metadata', () => {
 
   it('accepts group eligible counts for defensible response coverage', () => {
     const [row] = parseFeedbackCsv(csv(
-      'comment_text,respondent_group,group_eligible_counts\\n' +
+      'comment_text,respondent_group,group_eligible_counts\n' +
       'Antrean masih lama,affected_students,"{""affected_students"":120}"',
     ));
     expect(row.groupEligibleCounts).toEqual({ affected_students: 120 });
   });
 
   it('rejects malformed or negative group eligible counts', () => {
-    expect(() => parseFeedbackCsv(csv('comment_text,group_eligible_counts\\nKomentar,not-json'))).toThrow(/JSON object/);
-    expect(() => parseFeedbackCsv(csv('comment_text,group_eligible_counts\\nKomentar,"{""affected_students"":-2}"'))).toThrow(/non-negative whole numbers/);
+    expect(() => parseFeedbackCsv(csv('comment_text,group_eligible_counts\nKomentar,not-json'))).toThrow(/JSON object/);
+    expect(() => parseFeedbackCsv(csv('comment_text,group_eligible_counts\nKomentar,"{""affected_students"":-2}"'))).toThrow(/non-negative whole numbers/);
   });
 
   it('rejects unsupported diagnostic dimensions, overlong questions and invalid group metadata', () => {
-    expect(() => parseFeedbackCsv(csv('comment_text,diagnostic_dimension\\nKomentar,unknown'))).toThrow(/diagnostic_dimension/);
-    expect(() => parseFeedbackCsv(csv('comment_text,question_text\\nKomentar,' + 'x'.repeat(2001)))).toThrow(/question_text/);
-    expect(() => parseFeedbackCsv(csv('comment_text,respondent_groups\\nKomentar,affected_students;unknown'))).toThrow(/respondent_groups/);
-    expect(() => parseFeedbackCsv(csv('comment_text,respondent_id\\nKomentar,' + 'x'.repeat(101)))).toThrow(/respondent_id/);
+    expect(() => parseFeedbackCsv(csv('comment_text,diagnostic_dimension\nKomentar,unknown'))).toThrow(/diagnostic_dimension/);
+    expect(() => parseFeedbackCsv(csv('comment_text,question_text\nKomentar,' + 'x'.repeat(2001)))).toThrow(/question_text/);
+    expect(() => parseFeedbackCsv(csv('comment_text,respondent_groups\nKomentar,affected_students;unknown'))).toThrow(/respondent_groups/);
+    expect(() => parseFeedbackCsv(csv('comment_text,respondent_id\nKomentar,' + 'x'.repeat(101)))).toThrow(/respondent_id/);
   });
 
   it('rejects conflicting stage/form pairs and unknown respondent groups', () => {
