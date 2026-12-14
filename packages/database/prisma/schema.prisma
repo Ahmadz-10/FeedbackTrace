@@ -24,6 +24,7 @@ model User {
   updatedAt    DateTime       @updatedAt @map("updated_at")
   batches      FeedbackBatch[]
   reviews      FindingReview[]
+  relationshipReviews FindingRelationshipReview[]
   @@map("users")
 }
 
@@ -67,6 +68,7 @@ model FeedbackRecord {
   diagnosticDimension String?                @map("diagnostic_dimension") @db.VarChar(40)
   respondentId        String?                @map("respondent_id") @db.VarChar(100)
   respondentGroups    Json?                  @map("respondent_groups")
+  groupEligibleCounts  Json?                  @map("group_eligible_counts")
   commentText         String                 @map("comment_text") @db.Text
   normalizedText String?                @map("normalized_text") @db.Text
   languageHint   String?                @map("language_hint") @db.VarChar(20)
@@ -87,6 +89,7 @@ model FeedbackRecord {
   updatedAt      DateTime               @updatedAt @map("updated_at")
   @@unique([batchId, feedbackId])
   @@index([questionId])
+  @@index([respondentId])
   @@index([responseStage, formId])
   @@index([relatedFindingCode])
   @@map("feedback_records")
@@ -108,10 +111,27 @@ model FeedbackAnalysis {
   findingRelationship Json?                @map("finding_relationship")
   errorMessage     String?                @map("error_message") @db.Text
   aspectMentions   FeedbackAspectMention[]
+  relationshipReviews FindingRelationshipReview[]
   createdAt        DateTime               @default(now()) @map("created_at")
   updatedAt        DateTime               @updatedAt @map("updated_at")
   @@index([status])
   @@map("feedback_analyses")
+}
+
+model FindingRelationshipReview {
+  id                 Int              @id @default(autoincrement())
+  feedbackAnalysisId Int              @map("feedback_analysis_id")
+  analysis           FeedbackAnalysis @relation(fields: [feedbackAnalysisId], references: [id], onDelete: Cascade)
+  reviewerId         Int?             @map("reviewer_id")
+  reviewer           User?            @relation(fields: [reviewerId], references: [id], onDelete: SetNull)
+  action             String           @db.VarChar(20)
+  previousType       String           @map("previous_type") @db.VarChar(30)
+  newType            String           @map("new_type") @db.VarChar(30)
+  note               String?          @db.Text
+  createdAt          DateTime         @default(now()) @map("created_at")
+  @@index([feedbackAnalysisId, createdAt])
+  @@index([reviewerId])
+  @@map("finding_relationship_reviews")
 }
 
 model FeedbackAspectMention {
