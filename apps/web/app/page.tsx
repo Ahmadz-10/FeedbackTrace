@@ -80,7 +80,7 @@ type FollowUpAssessment = {
       total: number; uniqueRespondents: number; sentimentDistribution: Record<string, number>; unclassified: number;
       noResponses: boolean; sampleSizeWarning: boolean; eligibleCount: number | null;
       eligibilityCountConflict: boolean; responseCoveragePercent: number | null;
-      diagnosticDimensions: Record<string, { stated: number; notStated: number }>;
+      diagnosticDimensions: Record<string, { stated: number; notStated: number; values: Record<string, number> }>;
     }>;
     sentimentDistribution: Record<string, number>;
     unclassifiedResponseCount: number;
@@ -743,6 +743,13 @@ export default function HomePage() {
                 if (value.sampleSizeWarning) parts.push(tb('small sample', 'sampel kecil'));
                 if (value.responseCoveragePercent !== null) parts.push(`${value.responseCoveragePercent}% ${tb('coverage', 'cakupan')}`);
                 if (value.eligibilityCountConflict) parts.push(tb('inconsistent eligibility denominators', 'jumlah populasi tidak konsisten'));
+                const groupDiagnostics = Object.entries(value.diagnosticDimensions).map(([dimension, summary]) => {
+                  const values = Object.entries(summary.values || {}).map(([diagnosticValue, count]) => `${diagnosticValue} (${count})`).join(', ');
+                  return `${translateToken(dimension, language)}: ${summary.stated} ${tb('stated', 'disebutkan')} / ${summary.notStated} ${tb('not stated', 'tidak disebutkan')}${values ? ' — ' + values : ''}`;
+                });
+                if (groupDiagnostics.some((entry) => !entry.includes(': 0 stated / 0 not stated'))) {
+                  parts.push(tb('Diagnostics', 'Diagnosis') + ': ' + groupDiagnostics.filter((entry) => !entry.includes(': 0 stated / 0 not stated')).join(' | '));
+                }
                 return parts.join(' · ');
               }).join(' | ')}</p>
               {assessment.additionalAspects.length > 0 && <p className="muted">{tb('Additional aspects identified', 'Aspek tambahan yang ditemukan')}: {assessment.additionalAspects.map((item) => `${translateToken(item.aspectCode, language)} (${item.uniqueFeedbackCount})`).join(' · ')}</p>}
