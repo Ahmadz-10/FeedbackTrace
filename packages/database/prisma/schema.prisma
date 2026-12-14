@@ -129,7 +129,7 @@ model FindingRelationshipReview {
   newType            String           @map("new_type") @db.VarChar(30)
   note               String?          @db.Text
   createdAt          DateTime         @default(now()) @map("created_at")
-  @@index([feedbackAnalysisId, createdAt])
+  @@index([feedbackAnalysisId, createdAt], map: "finding_relationship_reviews_feedback_analysis_id_created_at_id")
   @@index([reviewerId])
   @@map("finding_relationship_reviews")
 }
