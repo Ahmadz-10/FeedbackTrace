@@ -34,9 +34,7 @@
     "tsx": "^4.19.3"
   },
   "overrides": {
-    "@prisma/config": {
-      "effect": "3.22.1"
-    },
-    "postcss": "^8.5.35"
+    "effect": "3.22.1",
+    "postcss": "8.5.35"
   }
 }
