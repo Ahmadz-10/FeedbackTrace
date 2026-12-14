@@ -244,6 +244,78 @@ describe('Student 2 analysis extraction', () => {
       .rejects.toThrow(/valid JSON/i);
   });
 
+  it('extracts question-aware diagnostic values and preserves not-stated dimensions', async () => {
+    const quote = 'Portal akademik tidak dapat dibuka';
+    const { service, groq } = createService({
+      mentions: [],
+      diagnostic_findings: {
+        condition: { status: 'stated', value: 'Portal akademik tidak dapat dibuka', evidence_quote: quote },
+        frequency: { status: 'not_stated', value: null, evidence_quote: null },
+        impact: { status: 'not_stated', value: null, evidence_quote: null },
+        reason: { status: 'not_stated', value: null, evidence_quote: null },
+        resolution_status: { status: 'not_stated', value: null, evidence_quote: null },
+      },
+      finding_relationship: {
+        type: 'confirmed',
+        explanation: 'The response explicitly reports the same portal access issue.',
+        evidence_quote: quote,
+      },
+    });
+    const result = await service.analyzeComment(quote + '.', {
+      allowProposedAspects: false,
+      maxAspects: 5,
+      questionText: 'Apa kendala yang masih Anda alami?',
+      diagnosticDimension: 'condition',
+      initialFinding: {
+        findingCode: 'FND-001',
+        aspectCode: 'digital_service_usability',
+        issueTitle: 'Portal sulit diakses',
+        issueSummary: 'Mahasiswa menyebut portal gagal dibuka.',
+      },
+    });
+    expect(groq.completeJson.mock.calls[0][0]).toContain('question_text');
+    expect(groq.completeJson.mock.calls[0][1]).toContain('Apa kendala yang masih Anda alami?');
+    expect(result.diagnosticFindings?.condition).toMatchObject({
+      status: 'stated',
+      value: 'Portal akademik tidak dapat dibuka',
+      evidenceQuote: quote,
+      reviewRequired: false,
+    });
+    expect(result.diagnosticFindings?.frequency).toMatchObject({ status: 'not_stated', reviewRequired: false });
+    expect(result.findingRelationship).toMatchObject({
+      type: 'confirmed',
+      evidenceQuote: quote,
+      reviewRequired: true,
+    });
+  });
+
+  it('downgrades unsupported relationship classifications to not_confirmed', async () => {
+    const { service } = createService({
+      mentions: [],
+      finding_relationship: {
+        type: 'resolved',
+        explanation: 'The issue has been fixed.',
+        evidence_quote: 'Everything is perfect now.',
+      },
+    });
+    const result = await service.analyzeComment('Petugas sangat ramah.', {
+      allowProposedAspects: false,
+      maxAspects: 5,
+      initialFinding: {
+        findingCode: 'FND-002',
+        aspectCode: 'service_speed',
+        issueTitle: 'Antrean lama',
+        issueSummary: 'Waktu tunggu panjang.',
+      },
+    });
+    expect(result.findingRelationship).toMatchObject({
+      type: 'not_confirmed',
+      evidenceQuote: null,
+      reviewRequired: true,
+    });
+    expect(result.qualityFlags).toContain('invalid_relationship_evidence');
+  });
+
   it('uses a versioned prompt with aspect-level negation, mixed and neutral instructions', () => {
     const prompt = buildStudentFeedbackIntelligenceExtractionPrompt({ maxAspects: 4, allowProposedAspects: false });
     expect(prompt).toContain('Assign sentiment independently to each aspect');
