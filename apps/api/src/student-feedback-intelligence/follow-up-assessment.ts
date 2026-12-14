@@ -156,8 +156,15 @@ export function buildFollowUpAssessment(
         if (Number.isSafeInteger(eligible) && Number(eligible) >= 0) groupEligibility[group].add(Number(eligible));
         for (const dimension of DIAGNOSTIC_DIMENSIONS) {
           const value = record.analysis?.diagnosticFindings?.[dimension];
-          if (value?.status === 'stated') count.diagnosticDimensions[dimension].stated += 1;
-          else if (value?.status === 'not_stated') count.diagnosticDimensions[dimension].notStated += 1;
+          if (value?.status === 'stated') {
+            count.diagnosticDimensions[dimension].stated += 1;
+            if (value.value) {
+              count.diagnosticDimensions[dimension].values[value.value] =
+                (count.diagnosticDimensions[dimension].values[value.value] ?? 0) + 1;
+            }
+          } else if (value?.status === 'not_stated') {
+            count.diagnosticDimensions[dimension].notStated += 1;
+          }
         }
       }
 
