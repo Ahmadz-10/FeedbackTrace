@@ -32,7 +32,9 @@ function emptyDiagnosticSummary(): DiagnosticSummary {
 function emptyGroupCount() {
   return {
     total: 0,
-    uniqueRespondents: 0,
+    uniqueRespondents: null as number | null,
+    responsesWithoutRespondentId: 0,
+    sampleSizeUnavailable: false,
     sentimentDistribution: { positive: 0, negative: 0, neutral: 0, mixed: 0 } as Record<Sentiment, number>,
     unclassified: 0,
     noResponses: true,
@@ -111,6 +113,7 @@ export function buildFollowUpAssessment(
     const sentimentDistribution: Record<Sentiment, number> = { positive: 0, negative: 0, neutral: 0, mixed: 0 };
     const groupCounts = Object.fromEntries(GROUPS.map((group) => [group, emptyGroupCount()])) as Record<Group, ReturnType<typeof emptyGroupCount>>;
     const groupRespondents = Object.fromEntries(GROUPS.map((group) => [group, new Set<string>()])) as Record<Group, Set<string>>;
+    const groupMissingRespondentIds = Object.fromEntries(GROUPS.map((group) => [group, 0])) as Record<Group, number>;
     const groupEligibility = Object.fromEntries(GROUPS.map((group) => [group, new Set<number>()])) as Record<Group, Set<number>>;
     const formCounts: Record<string, number> = {};
     const evidenceIds = new Set<number>();
@@ -142,14 +145,15 @@ export function buildFollowUpAssessment(
       const groups = [...new Set(rawGroups.filter((group): group is Group =>
         typeof group === 'string' && GROUPS.includes(group as Group),
       ))];
-      const respondentKey = record.respondentId?.trim() || record.feedbackId;
+      const respondentKey = record.respondentId?.trim() || null;
       const eligibleCounts = record.groupEligibleCounts && typeof record.groupEligibleCounts === 'object'
         ? record.groupEligibleCounts as Record<string, unknown>
         : {};
       for (const group of groups) {
         const count = groupCounts[group];
         count.total += 1;
-        groupRespondents[group].add(respondentKey);
+        if (respondentKey) groupRespondents[group].add(respondentKey);
+        else groupMissingRespondentIds[group] += 1;
         if (sentiment) count.sentimentDistribution[sentiment] += 1;
         else count.unclassified += 1;
         const eligible = eligibleCounts[group];
@@ -202,13 +206,16 @@ export function buildFollowUpAssessment(
 
     for (const group of GROUPS) {
       const count = groupCounts[group];
-      count.uniqueRespondents = groupRespondents[group].size;
+      count.responsesWithoutRespondentId = groupMissingRespondentIds[group];
+      count.uniqueRespondents = count.responsesWithoutRespondentId === 0 ? groupRespondents[group].size : null;
       count.noResponses = count.total === 0;
-      count.sampleSizeWarning = count.total > 0 && count.uniqueRespondents < SMALL_SAMPLE_THRESHOLD;
+      count.sampleSizeUnavailable = count.total > 0 && count.uniqueRespondents === null;
+      count.sampleSizeWarning = count.uniqueRespondents !== null && count.uniqueRespondents > 0
+        && count.uniqueRespondents < SMALL_SAMPLE_THRESHOLD;
       const denominators = groupEligibility[group];
       if (denominators.size === 1) {
         count.eligibleCount = [...denominators][0];
-        count.responseCoveragePercent = count.eligibleCount > 0
+        count.responseCoveragePercent = count.eligibleCount > 0 && count.uniqueRespondents !== null
           ? Math.round(count.uniqueRespondents / count.eligibleCount * 1000) / 10
           : null;
       } else if (denominators.size > 1) {
