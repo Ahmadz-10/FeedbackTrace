@@ -467,9 +467,16 @@ export class StudentFeedbackIntelligenceService {
         responseStage: true,
         formId: true,
         respondentGroup: true,
+        respondentGroups: true,
+        respondentId: true,
+        groupEligibleCounts: true,
+        questionText: true,
+        diagnosticDimension: true,
         relatedFindingCode: true,
         analysis: {
           select: {
+            diagnosticFindings: true,
+            findingRelationship: true,
             aspectMentions: {
               select: {
                 aspectCode: true,
