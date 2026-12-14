@@ -67,6 +67,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22.16.0"
+      - name: Pin npm 11 for dependency resolution
+        run: npm install --global npm@11.19.1
       - run: npm install
       - name: Verify patched transitive dependencies
         run: npm ls effect postcss
