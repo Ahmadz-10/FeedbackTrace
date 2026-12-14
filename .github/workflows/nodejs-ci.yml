@@ -94,7 +94,7 @@ jobs:
       - name: Run API unit tests
         run: npm test
       - name: Verify patched dependency tree
-        run: npm ls vitest @vitest/mocker tinypool csv-parse glob minimatch
+        run: npm ls vitest @vitest/mocker tinypool csv-parse glob minimatch effect postcss
       - name: Audit dependencies
         run: npm audit --audit-level=moderate
       - name: Run Task A evaluation smoke test
