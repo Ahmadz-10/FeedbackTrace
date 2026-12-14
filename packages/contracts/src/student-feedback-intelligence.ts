@@ -25,6 +25,7 @@ export const feedbackCsvRowSchema = z.object({
   diagnostic_dimension: z.enum(['condition', 'frequency', 'impact', 'reason', 'resolution_status']).optional().nullable(),
   respondent_id: optionalSourceIdentifierSchema,
   respondent_groups: z.string().max(250).optional().nullable(),
+  group_eligible_counts: z.string().max(1000).optional().nullable(),
   // Blank comments remain importable so the pipeline can persist a skipped record and quality flag.
   comment_text: z.string().max(20000),
   submitted_at: z.string().optional().nullable(),
