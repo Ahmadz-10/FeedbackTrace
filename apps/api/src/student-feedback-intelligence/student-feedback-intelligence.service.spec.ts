@@ -92,7 +92,10 @@ function setupRunBatch(records: Array<{
   responseStage?: string | null;
   formId?: string | null;
   respondentGroup?: string | null;
-}>, analyzeComment: (text: string) => Promise<any>) {
+  questionText?: string | null;
+  diagnosticDimension?: string | null;
+  relatedFindingCode?: string | null;
+}>, analyzeComment: (text: string, options?: any) => Promise<any>) {
   const tx = {
     feedbackAnalysis: {
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
@@ -115,6 +118,7 @@ function setupRunBatch(records: Array<{
       update: vi.fn().mockResolvedValue({}),
     },
     findingReview: { count: vi.fn().mockResolvedValue(0) },
+    consolidatedFinding: { findMany: vi.fn().mockResolvedValue([]) },
     $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
   };
   const analysis = { analyzeComment: vi.fn(analyzeComment) };
@@ -643,6 +647,67 @@ describe('Student 2 service orchestration', () => {
     }));
   });
 
+
+  it('passes question context and approved finding context into follow-up analysis and persists the results', async () => {
+    const diagnosticFindings = {
+      condition: { status: 'stated', value: 'Portal gagal dibuka', evidenceQuote: 'Portal gagal dibuka', reviewRequired: false },
+      frequency: { status: 'not_stated', reviewRequired: false },
+      impact: { status: 'not_stated', reviewRequired: false },
+      reason: { status: 'not_stated', reviewRequired: false },
+      resolution_status: { status: 'not_stated', reviewRequired: false },
+    };
+    const findingRelationship = {
+      type: 'confirmed',
+      explanation: 'The same portal access issue remains.',
+      evidenceQuote: 'Portal gagal dibuka',
+      reviewRequired: true,
+    };
+    const { service, prisma, analysis, tx } = setupRunBatch([{
+      id: 91,
+      feedbackId: 'FU-CONTEXT-1',
+      commentText: 'Portal gagal dibuka',
+      responseStage: 'follow_up',
+      formId: 'FORM-2A',
+      questionText: 'Kendala apa yang masih Anda alami?',
+      diagnosticDimension: 'condition',
+      relatedFindingCode: 'FND-PORTAL',
+    }], async () => ({
+      mentions: [],
+      qualityFlags: [],
+      modelId: 'test-model',
+      diagnosticFindings,
+      findingRelationship,
+    }));
+    prisma.consolidatedFinding.findMany.mockResolvedValueOnce([{
+      findingCode: 'FND-PORTAL',
+      aspectCode: 'digital_service_usability',
+      issueTitle: 'Portal sulit diakses',
+      issueSummary: 'Mahasiswa melaporkan portal tidak dapat dibuka.',
+    }]);
+
+    await service.runBatch(7);
+
+    expect(prisma.consolidatedFinding.findMany).toHaveBeenCalledWith({
+      where: { findingCode: { in: ['FND-PORTAL'] }, reviewStatus: 'approved' },
+      select: { findingCode: true, aspectCode: true, issueTitle: true, issueSummary: true },
+    });
+    expect(analysis.analyzeComment).toHaveBeenCalledWith('Portal gagal dibuka', expect.objectContaining({
+      questionText: 'Kendala apa yang masih Anda alami?',
+      diagnosticDimension: 'condition',
+      initialFinding: {
+        findingCode: 'FND-PORTAL',
+        aspectCode: 'digital_service_usability',
+        issueTitle: 'Portal sulit diakses',
+        issueSummary: 'Mahasiswa melaporkan portal tidak dapat dibuka.',
+      },
+    }));
+    expect(tx.feedbackAnalysis.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        diagnosticFindings,
+        findingRelationship,
+      }),
+    }));
+  });
 
   it('keeps rating metadata out of the text-analysis model input', async () => {
     const { service, analysis } = setupRunBatch(
