@@ -19,9 +19,12 @@ Optional metrics are omitted when the required gold annotations are absent. Miss
 
 ## Current extraction prompt version
 
-The current Student 2 extraction prompt version is `extraction_v6`. It makes two focused changes based on the v5 development-set diagnostic:
+The current Student 2 extraction prompt version is `extraction_v7`. It retains the v6 taxonomy and evidence refinements and adds question-aware follow-up diagnostics plus six evidence-backed finding relationship labels:
 
 - An announced service-hours or schedule mismatch is explicitly classified as both `information_consistency` and `service_availability`.
+- Follow-up analysis receives the exact `question_text`, optional `diagnostic_dimension`, and linked staff-approved initial finding context.
+- Follow-up diagnostics separately record condition, frequency, impact, reason, and resolution status; missing detail is explicitly represented as `not_stated`.
+- Relationship types are `confirmed`, `expanded`, `contradicted`, `resolved`, `not_confirmed`, and `new`. Every classification requires staff review, and an unsupported evidence quote is downgraded to `not_confirmed`.
 - Evidence selection performs a final minimality pass, removing incidental trailing context while preserving context that changes the meaning of the claim (for example, `setelah perkuliahan`).
 
 Prompt regression tests verify that these instructions and examples are present. Passing those tests does not measure the live model's accuracy. Verify the change with a fresh completed batch, export its predictions, and evaluate them against the same gold-development file; do not reuse an earlier batch's predictions.
