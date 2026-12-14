@@ -67,6 +67,8 @@ jobs:
         with:
           node-version: "22.16.0"
       - run: npm install
+      - name: Verify patched transitive dependencies
+        run: npm ls effect postcss
       - name: Generate Prisma client
         run: npm run db:generate
       - name: Apply PostgreSQL migrations
