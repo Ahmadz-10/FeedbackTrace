@@ -416,6 +416,7 @@ export class StudentFeedbackIntelligenceService {
                 responseStage: true,
                 formId: true,
                 respondentGroup: true,
+                respondentGroups: true,
                 ratingScore: true,
                 ratingScaleMin: true,
                 ratingScaleMax: true,
