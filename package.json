@@ -32,6 +32,8 @@
     "tsx": "^4.19.3"
   },
   "overrides": {
+    "effect": "3.22.1",
+    "postcss": "8.5.35",
     "@nestjs/cli": {
       "glob": "14.0.9"
     }
