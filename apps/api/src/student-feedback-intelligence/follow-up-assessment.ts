@@ -43,11 +43,11 @@ function emptyGroupCount() {
     eligibilityCountConflict: false,
     responseCoveragePercent: null as number | null,
     diagnosticDimensions: {
-      condition: { stated: 0, notStated: 0 },
-      frequency: { stated: 0, notStated: 0 },
-      impact: { stated: 0, notStated: 0 },
-      reason: { stated: 0, notStated: 0 },
-      resolution_status: { stated: 0, notStated: 0 },
+      condition: { stated: 0, notStated: 0, values: {} as Record<string, number> },
+      frequency: { stated: 0, notStated: 0, values: {} as Record<string, number> },
+      impact: { stated: 0, notStated: 0, values: {} as Record<string, number> },
+      reason: { stated: 0, notStated: 0, values: {} as Record<string, number> },
+      resolution_status: { stated: 0, notStated: 0, values: {} as Record<string, number> },
     },
   };
 }
