@@ -86,6 +86,65 @@ describe('Follow-up assessment', () => {
     }]);
   });
 
+  it('shows zero-response groups, small samples, unique respondent coverage and diagnostic values', () => {
+    const diagnosticFindings = {
+      condition: { status: 'stated', value: 'The portal fails to load', evidenceQuote: 'Portal tidak bisa dibuka' },
+      frequency: { status: 'stated', value: 'Several times a week', evidenceQuote: 'Beberapa kali seminggu' },
+      impact: { status: 'not_stated' },
+      reason: { status: 'not_stated' },
+      resolution_status: { status: 'not_stated' },
+    };
+    const records = [
+      response({
+        feedbackId: 'FU-COVERAGE-1',
+        respondentId: 'RESP-1',
+        respondentGroups: ['affected_students', 'potentially_affected_students'],
+        groupEligibleCounts: { affected_students: 4, potentially_affected_students: 2 },
+        analysis: {
+          diagnosticFindings,
+          findingRelationship: { type: 'confirmed', explanation: 'Same access failure.', evidenceQuote: 'Portal tidak bisa dibuka', reviewRequired: true },
+          aspectMentions: [{
+            aspectCode: 'service_speed', sentiment: 'negative', reasonCategory: 'long_waiting_time',
+            evidence: [{ id: 50, status: 'valid' }],
+          }],
+        },
+      }),
+      response({
+        feedbackId: 'FU-COVERAGE-2',
+        respondentId: 'RESP-1',
+        respondentGroups: ['affected_students', 'potentially_affected_students'],
+        groupEligibleCounts: { affected_students: 4, potentially_affected_students: 2 },
+        analysis: {
+          diagnosticFindings,
+          findingRelationship: { type: 'resolved', explanation: 'Issue explicitly fixed.', evidenceQuote: 'Portal sudah normal kembali', reviewRequired: false, reviewStatus: 'accepted' },
+          aspectMentions: [{
+            aspectCode: 'service_speed', sentiment: 'positive', reasonCategory: 'fast_service',
+            evidence: [{ id: 51, status: 'valid' }],
+          }],
+        },
+      }),
+    ];
+    const result = buildFollowUpAssessment(records, [initialFinding]);
+    const summary = result.linkedAssessments[0];
+    expect(summary.respondentGroupCounts.affected_students).toMatchObject({
+      total: 2, uniqueRespondents: 1, eligibleCount: 4, responseCoveragePercent: 25,
+      sampleSizeWarning: true, noResponses: false,
+      diagnosticDimensions: {
+        condition: { stated: 2, notStated: 0, values: { 'The portal fails to load': 2 } },
+        impact: { stated: 0, notStated: 2 },
+      },
+    });
+    expect(summary.respondentGroupCounts.unaffected_users).toMatchObject({
+      total: 0, uniqueRespondents: 0, noResponses: true, responseCoveragePercent: null,
+    });
+    expect(summary.relationshipDistribution).toMatchObject({ confirmed: 1, resolved: 1 });
+    expect(summary.relationshipReviewRequiredCount).toBe(1);
+    expect(summary.relationshipReviewedCount).toBe(1);
+    expect(summary.diagnosticSummary.frequency).toMatchObject({
+      statedCount: 2, notStatedCount: 0, values: { 'Several times a week': 2 },
+    });
+  });
+
   it('does not treat follow-up sentiment as proof of issue resolution', () => {
     const result = buildFollowUpAssessment([
       response({ analysis: { aspectMentions: [{
