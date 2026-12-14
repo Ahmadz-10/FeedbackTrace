@@ -109,8 +109,32 @@ type IntegratedAssessment = {
     initialFinding: { findingCode: string; aspectCode: string };
     followUpResponseCount: number;
     additionalAspects: Array<{ aspectCode: string; uniqueFeedbackCount: number }>;
+    initialContext: {
+      issueTitle: string | null; issueSummary: string | null; aspectCode: string;
+      findingType: string | null; sourceFeedbackIds: string[]; supportingEvidenceIds: number[];
+      respondentGroupCounts: Record<string, number>; minorityViews: unknown[]; ratingContext: unknown;
+      targetCriteria: { targetGroups: string[]; rationale: string; eligibilityDescription: string } | null;
+    };
+    evidenceTraceability: {
+      initialFeedbackIds: string[]; initialEvidenceIds: number[];
+      followUpFeedbackIds: string[]; followUpEvidenceIds: number[];
+    };
+    diagnosticSummary?: Record<string, { statedCount: number; notStatedCount: number; values: Record<string, number> }>;
+    relationshipDistribution?: Record<string, number>;
+    relationshipReviewRequiredCount?: number;
+    relationshipReviewedCount?: number;
+    respondentGroupCounts?: FollowUpAssessment['linkedAssessments'][number]['respondentGroupCounts'];
+    [key: string]: unknown;
   }>;
   newlyObservedAspectCodes: string[];
+  synthesis: {
+    relationshipDistribution: Record<string, number>;
+    relationshipReviewRequiredCount: number;
+    relationshipReviewedCount: number;
+    groupsWithResponseCoverage: number;
+    smallSampleGroupCount: number;
+    note: string;
+  };
   notes: string[];
 };
 
@@ -667,7 +691,19 @@ export default function HomePage() {
               {selectedIntegratedAssessment.followUpLinkCoveragePercent === null && <p className="muted">{tb('Link coverage is unavailable because this follow-up batch has no responses.', 'Cakupan tautan belum dapat dihitung karena batch tindak lanjut belum memiliki respons.')}</p>}
               <p className="muted">{tb('Follow-up responses linked to other initial findings', 'Respons yang tertaut ke temuan awal lain')}: {selectedIntegratedAssessment.responsesLinkedToOtherInitialFindings} · {tb('Unlinked', 'Belum tertaut')}: {selectedIntegratedAssessment.unlinkedFollowUpResponses} · {tb('Unresolved references', 'Referensi tidak ditemukan')}: {selectedIntegratedAssessment.unresolvedFindingReferences}</p>
               {selectedIntegratedAssessment.findingsWithCriteriaButNoLinkedResponses.length > 0 && <p className="muted">{tb('Approved findings with proposed criteria but no linked follow-up responses', 'Temuan dengan kriteria tindak lanjut tetapi belum memiliki respons tertaut')}: {selectedIntegratedAssessment.findingsWithCriteriaButNoLinkedResponses.join(', ')}</p>}
-              {selectedIntegratedAssessment.comparedInitialFindings.map((item) => <p className="muted" key={item.initialFinding.findingCode}>{item.initialFinding.findingCode} · {item.followUpResponseCount} {tb('responses', 'respons')}{item.additionalAspects.length ? ' · ' + tb('Additional aspects', 'Aspek tambahan') + ': ' + item.additionalAspects.map((aspect) => aspect.aspectCode).join(', ') : ''}</p>)}
+              <p className="muted">{tb('Integrated relationship classifications', 'Klasifikasi hubungan terintegrasi')}: {Object.entries(selectedIntegratedAssessment.synthesis.relationshipDistribution).map(([label, count]) => `${translateToken(label, language)} ${count}`).join(' · ') || '—'} · {tb('Awaiting staff review', 'Menunggu tinjauan staf')}: {selectedIntegratedAssessment.synthesis.relationshipReviewRequiredCount} · {tb('Reviewed', 'Telah ditinjau')}: {selectedIntegratedAssessment.synthesis.relationshipReviewedCount}</p>
+              <p className="muted">{tb('Groups with valid response coverage', 'Kelompok dengan cakupan respons valid')}: {selectedIntegratedAssessment.synthesis.groupsWithResponseCoverage} · {tb('Small-sample group warnings', 'Peringatan sampel kecil')}: {selectedIntegratedAssessment.synthesis.smallSampleGroupCount}</p>
+              <small className="muted">{selectedIntegratedAssessment.synthesis.note}</small>
+              {selectedIntegratedAssessment.comparedInitialFindings.map((item) => <article className="feedback-detail" key={item.initialFinding.findingCode}>
+                <div className="evidence-heading"><b>{item.initialFinding.findingCode} · {item.initialContext.issueTitle || item.initialFinding.aspectCode}</b><span>{item.followUpResponseCount} {tb('responses', 'respons')}</span></div>
+                <p className="muted">{item.initialContext.issueSummary || ''}</p>
+                <p className="muted">{tb('Initial stage', 'Tahap awal')}: {item.evidenceTraceability.initialFeedbackIds.length} {tb('source comments', 'komentar sumber')} · {item.evidenceTraceability.initialEvidenceIds.length} {tb('evidence records', 'bukti')} · {tb('Follow-up stage', 'Tahap lanjutan')}: {item.evidenceTraceability.followUpFeedbackIds.length} {tb('source comments', 'komentar sumber')} · {item.evidenceTraceability.followUpEvidenceIds.length} {tb('evidence records', 'bukti')}</p>
+                <p className="muted">{tb('Initial respondent groups', 'Kelompok responden awal')}: {Object.entries(item.initialContext.respondentGroupCounts).map(([group, count]) => `${translateToken(group, language)}: ${count}`).join(' · ') || '—'}</p>
+                {item.initialContext.targetCriteria && <p className="muted">{tb('Follow-up target groups', 'Kelompok sasaran tindak lanjut')}: {item.initialContext.targetCriteria.targetGroups.map((group) => translateToken(group, language)).join(', ')}</p>}
+                {item.initialContext.minorityViews.length > 0 && <p className="muted">{tb('Minority views retained', 'Pandangan minoritas dipertahankan')}: {item.initialContext.minorityViews.length}</p>}
+                <p className="muted">{tb('Diagnostic summary', 'Ringkasan diagnosis')}: {Object.entries(item.diagnosticSummary || {}).map(([dimension, value]) => `${translateToken(dimension, language)} ${value.statedCount}/${value.statedCount + value.notStatedCount}`).join(' · ') || '—'}</p>
+                {item.additionalAspects.length > 0 && <p className="muted">{tb('Additional aspects', 'Aspek tambahan')}: {item.additionalAspects.map((aspect) => `${translateToken(aspect.aspectCode, language)} (${aspect.uniqueFeedbackCount})`).join(' · ')}</p>}
+              </article>)}
               <small className="muted">{selectedIntegratedAssessment.notes.join(' ')}</small>
             </div>}
           </Panel>}
