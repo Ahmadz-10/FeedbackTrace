@@ -8,6 +8,7 @@ on:
       - feature/task-a-feedback-intelligence
       - feature/task-b-decision-intelligence
       - archive/pre-student-split-task-a-task-b
+      - fix/student-2-security-audit-legacy-2026-12-14
     paths:
       - "apps/**"
       - "packages/**"
@@ -90,6 +91,10 @@ jobs:
           grep -q "FeedbackTrace" /tmp/feedbacktrace-dashboard.html
       - name: Run API unit tests
         run: npm test
+      - name: Verify patched dependency tree
+        run: npm ls vitest @vitest/mocker tinypool csv-parse glob minimatch
+      - name: Audit dependencies
+        run: npm audit --audit-level=moderate
       - name: Run Task A evaluation smoke test
         run: >-
           npm run evaluate:task-a --
