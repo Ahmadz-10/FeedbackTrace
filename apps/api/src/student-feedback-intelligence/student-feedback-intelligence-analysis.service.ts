@@ -126,7 +126,7 @@ export class StudentFeedbackIntelligenceAnalysisService {
     initialFinding?: { findingCode: string; aspectCode: string; issueTitle: string; issueSummary: string };
   }) {
     if (!commentText.trim()) {
-      return { mentions: [], qualityFlags: ['empty_comment'], modelId: this.groq.model };
+      return { mentions: [], qualityFlags: ['empty_comment'], modelId: this.groq.model, diagnosticFindings: undefined, findingRelationship: undefined };
     }
 
     const safeText = redactSensitiveText(commentText);
