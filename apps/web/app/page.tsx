@@ -745,13 +745,13 @@ export default function HomePage() {
                 if (value.sampleSizeWarning) parts.push(tb('small sample', 'sampel kecil'));
                 if (value.responseCoveragePercent !== null) parts.push(`${value.responseCoveragePercent}% ${tb('coverage', 'cakupan')}`);
                 if (value.eligibilityCountConflict) parts.push(tb('inconsistent eligibility denominators', 'jumlah populasi tidak konsisten'));
-                const groupDiagnostics = Object.entries(value.diagnosticDimensions).map(([dimension, summary]) => {
-                  const values = Object.entries(summary.values || {}).map(([diagnosticValue, count]) => `${diagnosticValue} (${count})`).join(', ');
-                  return `${translateToken(dimension, language)}: ${summary.stated} ${tb('stated', 'disebutkan')} / ${summary.notStated} ${tb('not stated', 'tidak disebutkan')}${values ? ' — ' + values : ''}`;
-                });
-                if (groupDiagnostics.some((entry) => !entry.includes(': 0 stated / 0 not stated'))) {
-                  parts.push(tb('Diagnostics', 'Diagnosis') + ': ' + groupDiagnostics.filter((entry) => !entry.includes(': 0 stated / 0 not stated')).join(' | '));
-                }
+                const groupDiagnostics = Object.entries(value.diagnosticDimensions)
+                  .filter(([, summary]) => summary.stated > 0 || summary.notStated > 0 || Object.keys(summary.values || {}).length > 0)
+                  .map(([dimension, summary]) => {
+                    const values = Object.entries(summary.values || {}).map(([diagnosticValue, count]) => `${diagnosticValue} (${count})`).join(', ');
+                    return `${translateToken(dimension, language)}: ${summary.stated} ${tb('stated', 'disebutkan')} / ${summary.notStated} ${tb('not stated', 'tidak disebutkan')}${values ? ' — ' + values : ''}`;
+                  });
+                if (groupDiagnostics.length) parts.push(tb('Diagnostics', 'Diagnosis') + ': ' + groupDiagnostics.join(' | '));
                 return parts.join(' · ');
               }).join(' | ')}</p>
               {assessment.additionalAspects.length > 0 && <p className="muted">{tb('Additional aspects identified', 'Aspek tambahan yang ditemukan')}: {assessment.additionalAspects.map((item) => `${translateToken(item.aspectCode, language)} (${item.uniqueFeedbackCount})`).join(' · ')}</p>}
