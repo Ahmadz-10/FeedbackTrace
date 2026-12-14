@@ -382,7 +382,7 @@ describe('Student 2 analysis extraction', () => {
     });
     const userPayload = groq.completeJson.mock.calls[0][1];
     expect(userPayload).not.toContain('aliif@example.edu');
-    expect(userPayload).toContain('[REDACTED_EMAIL]');
+    expect(userPayload).toContain('████');
     expect(userPayload).toContain('FND-PRIVACY');
   });
 
