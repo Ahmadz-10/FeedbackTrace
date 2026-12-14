@@ -95,3 +95,37 @@ export class ImportBatchDto {
   @Max(10)
   maxAspectsPerFeedback?: number;
 }
+
+
+@ValidatorConstraint({ name: 'relationshipReviewFields', async: false })
+class RelationshipReviewFieldsConstraint implements ValidatorConstraintInterface {
+  validate(action: unknown, args: ValidationArguments): boolean {
+    const input = args.object as ReviewFindingRelationshipDto;
+    const hasType = typeof input.relationshipType === 'string';
+    if (action === 'reclassify') return hasType;
+    if (action === 'accept' || action === 'reject') return !hasType;
+    return false;
+  }
+
+  defaultMessage(args: ValidationArguments): string {
+    const input = args.object as ReviewFindingRelationshipDto;
+    return input.action === 'reclassify'
+      ? 'Reclassify requires a relationshipType.'
+      : 'Only reclassify actions may contain relationshipType.';
+  }
+}
+
+export class ReviewFindingRelationshipDto {
+  @IsIn(['accept', 'reclassify', 'reject'])
+  @Validate(RelationshipReviewFieldsConstraint)
+  action!: 'accept' | 'reclassify' | 'reject';
+
+  @IsOptional()
+  @IsIn(['confirmed', 'expanded', 'contradicted', 'resolved', 'not_confirmed', 'new'])
+  relationshipType?: 'confirmed' | 'expanded' | 'contradicted' | 'resolved' | 'not_confirmed' | 'new';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  note?: string;
+}
