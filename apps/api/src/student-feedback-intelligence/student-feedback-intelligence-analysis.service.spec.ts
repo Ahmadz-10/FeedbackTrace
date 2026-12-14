@@ -316,6 +316,76 @@ describe('Student 2 analysis extraction', () => {
     expect(result.qualityFlags).toContain('invalid_relationship_evidence');
   });
 
+  it.each([
+    ['confirmed', 'Portal masih tidak dapat dibuka.'],
+    ['expanded', 'Portal masih tidak dapat dibuka dan sekarang transaksi juga gagal.'],
+    ['contradicted', 'Portal dapat dibuka kembali dengan normal.'],
+    ['resolved', 'Portal sudah diperbaiki dan dapat dibuka kembali.'],
+    ['not_confirmed', null],
+    ['new', 'Selain portal, antrean loket juga terlalu panjang.'],
+  ] as const)('retains the %s relationship proposal and requires staff review', async (type, quote) => {
+    const relationText = quote ?? 'Saya tidak memiliki informasi tambahan.';
+    const { service } = createService({
+      mentions: [],
+      finding_relationship: {
+        type,
+        explanation: 'Proposed relationship based on the follow-up answer.',
+        ...(quote ? { evidence_quote: quote } : {}),
+      },
+      diagnostic_findings: {
+        condition: { status: 'not_stated', value: null, evidence_quote: null },
+        frequency: { status: 'not_stated', value: null, evidence_quote: null },
+        impact: { status: 'not_stated', value: null, evidence_quote: null },
+        reason: { status: 'not_stated', value: null, evidence_quote: null },
+        resolution_status: { status: 'not_stated', value: null, evidence_quote: null },
+      },
+    });
+    const result = await service.analyzeComment(relationText, {
+      allowProposedAspects: false,
+      maxAspects: 5,
+      questionText: 'Bagaimana kondisi layanan saat ini?',
+      initialFinding: {
+        findingCode: 'FND-RELATION',
+        aspectCode: 'digital_service_usability',
+        issueTitle: 'Akses portal',
+        issueSummary: 'Mahasiswa melaporkan gangguan akses portal.',
+      },
+    });
+    expect(result.findingRelationship).toMatchObject({
+      type,
+      reviewRequired: true,
+      evidenceQuote: quote,
+    });
+  });
+
+  it('redacts sensitive details from question and initial-finding context before model submission', async () => {
+    const { service, groq } = createService({
+      mentions: [],
+      diagnostic_findings: {
+        condition: { status: 'not_stated', value: null, evidence_quote: null },
+        frequency: { status: 'not_stated', value: null, evidence_quote: null },
+        impact: { status: 'not_stated', value: null, evidence_quote: null },
+        reason: { status: 'not_stated', value: null, evidence_quote: null },
+        resolution_status: { status: 'not_stated', value: null, evidence_quote: null },
+      },
+    });
+    await service.analyzeComment('Belum ada informasi tambahan.', {
+      allowProposedAspects: false,
+      maxAspects: 5,
+      questionText: 'Hubungi aliif@example.edu jika perlu bantuan.',
+      initialFinding: {
+        findingCode: 'FND-PRIVACY',
+        aspectCode: 'service_speed',
+        issueTitle: 'Masalah untuk aliif@example.edu',
+        issueSummary: 'Rincian mahasiswa aliif@example.edu.',
+      },
+    });
+    const userPayload = groq.completeJson.mock.calls[0][1];
+    expect(userPayload).not.toContain('aliif@example.edu');
+    expect(userPayload).toContain('[REDACTED_EMAIL]');
+    expect(userPayload).toContain('FND-PRIVACY');
+  });
+
   it('uses a versioned prompt with aspect-level negation, mixed and neutral instructions', () => {
     const prompt = buildStudentFeedbackIntelligenceExtractionPrompt({ maxAspects: 4, allowProposedAspects: false });
     expect(prompt).toContain('Assign sentiment independently to each aspect');
