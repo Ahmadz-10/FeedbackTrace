@@ -22,6 +22,10 @@ type FindingRelationship = {
   explanation: string; evidenceQuote: string | null; reviewRequired: boolean;
   reviewStatus?: 'accepted' | 'reclassified' | 'rejected'; reviewNote?: string | null;
 };
+type RelationshipReview = {
+  id: number; action: string; previousType: string; newType: string; note: string | null;
+  createdAt: string; reviewer: { id: number; name: string } | null;
+};
 type FeedbackRecord = {
   id: number; feedbackId: string; feedbackIdGenerated: boolean; questionId: string | null;
   questionText?: string | null; diagnosticDimension?: string | null; respondentId?: string | null;
@@ -31,6 +35,7 @@ type FeedbackRecord = {
   analysis: {
     status: string; qualityFlags: string[] | null; modelId: string | null; errorMessage: string | null;
     diagnosticFindings?: DiagnosticFindings | null; findingRelationship?: FindingRelationship | null;
+    relationshipReviews?: RelationshipReview[];
     aspectMentions: Mention[];
   } | null;
 };
@@ -772,6 +777,12 @@ export default function HomePage() {
                 <p className="muted">{record.analysis.findingRelationship.reviewStatus
                   ? tb('Staff review: ', 'Peninjauan staf: ') + translateToken(record.analysis.findingRelationship.reviewStatus, language)
                   : tb('Staff review required.', 'Memerlukan peninjauan staf.')}</p>
+                {record.analysis.relationshipReviews && record.analysis.relationshipReviews.length > 0 && <div className="detail-list">
+                  <b>{tb('Relationship review history', 'Riwayat peninjauan hubungan')}</b>
+                  {record.analysis.relationshipReviews.map((review) => <p className="muted" key={review.id}>
+                    {new Date(review.createdAt).toLocaleString(language === 'id' ? 'id-ID' : 'en-US')} · {review.reviewer?.name || tb('Staff account', 'Akun staf')} · {translateToken(review.action, language)} · {translateToken(review.previousType, language)} → {translateToken(review.newType, language)}{review.note ? ` · ${review.note}` : ''}
+                  </p>)}
+                </div>}
                 {!record.analysis.findingRelationship.reviewStatus && <div className="actions">
                   <button className="secondary" disabled={relationshipReviewBusyId === record.id || loading} onClick={() => void reviewFollowUpRelationship(record.id, 'accept')}>{tb('Accept', 'Terima')}</button>
                   <button className="secondary" disabled={relationshipReviewBusyId === record.id || loading} onClick={() => void reviewFollowUpRelationship(record.id, 'reject')}>{tb('Mark not confirmed', 'Tandai belum terkonfirmasi')}</button>
