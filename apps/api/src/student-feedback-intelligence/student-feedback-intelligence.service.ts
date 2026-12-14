@@ -560,32 +560,32 @@ export class StudentFeedbackIntelligenceService {
   }
 
   async reviewFindingRelationship(feedbackRecordId: number, input: import('./student-feedback-intelligence.dto.js').ReviewFindingRelationshipDto, reviewerId: number) {
-    const analysis = await this.prisma.feedbackAnalysis.findUnique({
-      where: { feedbackRecordId },
-      select: { id: true, findingRelationship: true },
-    });
-    if (!analysis || !analysis.findingRelationship || typeof analysis.findingRelationship !== 'object' || Array.isArray(analysis.findingRelationship)) {
-      throw new NotFoundException('Follow-up finding relationship not found.');
-    }
-    const current = analysis.findingRelationship as Record<string, unknown>;
-    const previousType = typeof current.type === 'string' ? current.type : 'not_confirmed';
-    if (current.reviewStatus === 'accepted' || current.reviewStatus === 'reclassified' || current.reviewStatus === 'rejected') {
-      throw new ConflictException('This finding relationship has already received a final staff review.');
-    }
-    const newType = input.action === 'reclassify'
-      ? input.relationshipType!
-      : input.action === 'reject' ? 'not_confirmed' : previousType;
-    const reviewStatus = input.action === 'accept' ? 'accepted' : input.action === 'reclassify' ? 'reclassified' : 'rejected';
-    const reviewedAt = new Date().toISOString();
-    const reviewedRelationship = {
-      ...current,
-      type: newType,
-      reviewStatus,
-      reviewRequired: false,
-      reviewedAt,
-      reviewNote: input.note ?? null,
-    };
     return this.prisma.$transaction(async (tx) => {
+      const analysis = await tx.feedbackAnalysis.findUnique({
+        where: { feedbackRecordId },
+        select: { id: true, findingRelationship: true },
+      });
+      if (!analysis || !analysis.findingRelationship || typeof analysis.findingRelationship !== 'object' || Array.isArray(analysis.findingRelationship)) {
+        throw new NotFoundException('Follow-up finding relationship not found.');
+      }
+      const current = analysis.findingRelationship as Record<string, unknown>;
+      const previousType = typeof current.type === 'string' ? current.type : 'not_confirmed';
+      if (current.reviewStatus === 'accepted' || current.reviewStatus === 'reclassified' || current.reviewStatus === 'rejected') {
+        throw new ConflictException('This finding relationship has already received a final staff review.');
+      }
+      const newType = input.action === 'reclassify'
+        ? input.relationshipType!
+        : input.action === 'reject' ? 'not_confirmed' : previousType;
+      const reviewStatus = input.action === 'accept' ? 'accepted' : input.action === 'reclassify' ? 'reclassified' : 'rejected';
+      const reviewedAt = new Date().toISOString();
+      const reviewedRelationship = {
+        ...current,
+        type: newType,
+        reviewStatus,
+        reviewRequired: false,
+        reviewedAt,
+        reviewNote: input.note ?? null,
+      };
       const updated = await tx.feedbackAnalysis.update({
         where: { id: analysis.id },
         data: { findingRelationship: reviewedRelationship as Prisma.InputJsonValue },
