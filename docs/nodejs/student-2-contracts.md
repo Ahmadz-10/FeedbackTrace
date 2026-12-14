@@ -12,6 +12,13 @@ Reason types: `satisfaction_driver`, `dissatisfaction_driver`, `neutral_observat
 
 Review states: `pending_review`, `approved`, `rejected`.
 
+## Question-aware follow-up diagnostics
+
+CSV metadata is optional so comment-only and legacy imports remain compatible. When follow-up question context is supplied, Student 2 receives the exact `question_text` and optional `diagnostic_dimension`. Its diagnostic output contains `condition`, `frequency`, `impact`, `reason`, and `resolution_status`; each is explicitly `stated` or `not_stated`. A stated value must be supported by a source quote. Missing information must remain `not_stated`.
+
+An optional pseudonymous `respondent_id` supports aggregate deduplication across feedback stages. `respondent_groups` may contain multiple cohort codes. `group_eligible_counts` stores optional denominator counts; do not calculate coverage where the denominator is missing or inconsistent.
+
+Follow-up relationship labels are `confirmed`, `expanded`, `contradicted`, `resolved`, `not_confirmed`, and `new`. They are model proposals, not institutional decisions, and require staff review. Every decision is written to `FindingRelationshipReview`.
 ## Two-stage integration contracts
 
 The shared Student 1 / Student 2 contract is defined in `packages/contracts/src/two-stage-feedback.ts`:
