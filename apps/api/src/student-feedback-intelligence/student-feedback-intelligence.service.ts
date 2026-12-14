@@ -6,7 +6,7 @@ import { normalizeFeedbackText } from './preprocessing/normalize-feedback.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { Prisma } from '@feedbacktrace/database';
 import { PrismaService } from '../database/prisma.service.js';
-import { StudentFeedbackIntelligenceAnalysisService, type AnalyzedMention } from './student-feedback-intelligence-analysis.service.js';
+import { StudentFeedbackIntelligenceAnalysisService, type AnalyzedMention, type FollowUpDiagnosticFindings, type FindingRelationshipAssessment } from './student-feedback-intelligence-analysis.service.js';
 import type { ImportBatchDto, ReviewFindingDto } from './student-feedback-intelligence.dto.js';
 import { ASPECT_BY_CODE, STUDENT_FEEDBACK_INTELLIGENCE_PIPELINE_VERSION, STUDENT_FEEDBACK_INTELLIGENCE_PROMPT_VERSION, STUDENT_FEEDBACK_INTELLIGENCE_SCHEMA_VERSION } from './student-feedback-intelligence.constants.js';
 import { buildFindingSummary, buildFindingTitle, consolidateMentions } from './consolidation.js';
@@ -720,8 +720,8 @@ export class StudentFeedbackIntelligenceService {
     const results: Array<{
       recordId: number; feedbackId: string; commentText: string; status: string;
       mentions: AnalyzedMention[]; qualityFlags: string[]; error?: string; modelId?: string;
-      diagnosticFindings?: Awaited<ReturnType<typeof this.analysis.analyzeComment>>['diagnosticFindings'];
-      findingRelationship?: Awaited<ReturnType<typeof this.analysis.analyzeComment>>['findingRelationship'];
+      diagnosticFindings?: FollowUpDiagnosticFindings;
+      findingRelationship?: FindingRelationshipAssessment;
     }> = [];
 
     const persistProgress = async () => {
