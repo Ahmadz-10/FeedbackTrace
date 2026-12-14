@@ -10,6 +10,10 @@ describe('Student 2 CSV import validation', () => {
       feedbackId: 'F-1',
       feedbackIdGenerated: false,
       questionId: 'Q-1',
+      questionText: null,
+      diagnosticDimension: null,
+      respondentId: null,
+      respondentGroups: [],
       commentText: ' antrean lama ',
       languageHint: 'id',
       responseStage: null,
@@ -132,6 +136,26 @@ describe('Student 2 rating and two-stage CSV metadata', () => {
     expect(() => parseFeedbackCsv(csv(
       'comment_text,response_stage,form_id,related_finding_code\nInitial comment,initial,FORM-1,FND-INITIAL-001',
     ))).toThrow(/only allowed for follow-up/);
+  });
+
+  it('imports question wording, diagnostic focus and pseudonymous respondent groups', () => {
+    const [row] = parseFeedbackCsv(csv(
+      'feedback_id,comment_text,response_stage,form_id,question_text,diagnostic_dimension,respondent_id,respondent_groups\\n' +
+      'F-2,Antrean masih lama,follow_up,FORM-2A,"Seberapa sering Anda mengalami antrean panjang?",frequency,R-100,affected_students;potentially_affected_students',
+    ));
+    expect(row).toMatchObject({
+      questionText: 'Seberapa sering Anda mengalami antrean panjang?',
+      diagnosticDimension: 'frequency',
+      respondentId: 'R-100',
+      respondentGroups: ['affected_students', 'potentially_affected_students'],
+    });
+  });
+
+  it('rejects unsupported diagnostic dimensions, overlong questions and invalid group metadata', () => {
+    expect(() => parseFeedbackCsv(csv('comment_text,diagnostic_dimension\\nKomentar,unknown'))).toThrow(/diagnostic_dimension/);
+    expect(() => parseFeedbackCsv(csv('comment_text,question_text\\nKomentar,' + 'x'.repeat(2001)))).toThrow(/question_text/);
+    expect(() => parseFeedbackCsv(csv('comment_text,respondent_groups\\nKomentar,affected_students;unknown'))).toThrow(/respondent_groups/);
+    expect(() => parseFeedbackCsv(csv('comment_text,respondent_id\\nKomentar,' + 'x'.repeat(101)))).toThrow(/respondent_id/);
   });
 
   it('rejects conflicting stage/form pairs and unknown respondent groups', () => {
