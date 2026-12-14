@@ -63,12 +63,41 @@ export const STUDENT_FEEDBACK_INTELLIGENCE_PROMPT_FINGERPRINT = createHash('sha2
 export function buildStudentFeedbackIntelligenceExtractionPrompt(options: {
   maxAspects: number;
   allowProposedAspects: boolean;
+  followUpContext?: {
+    questionText?: string;
+    diagnosticDimension?: string;
+    initialFinding?: { findingCode: string; aspectCode: string; issueTitle: string; issueSummary: string };
+  };
 }): string {
+  const followUpRules = options.followUpContext ? [
+    '',
+    'FOLLOW-UP DIAGNOSTIC CONTEXT:',
+    'The supplied question_text is the exact question answered by the student. Interpret the comment in relation to that question; do not treat the answer as a context-free comment.',
+    'Return diagnostic_findings with exactly five keys: condition, frequency, impact, reason, resolution_status. Every key must have status stated or not_stated. For stated, provide a concise value and an exact contiguous evidence_quote copied from the comment. For not_stated, set value and evidence_quote to null. Never infer missing details.',
+    'Use not_stated when the answer does not explicitly provide the requested diagnostic detail. Do not invent a frequency, severity, cause, duration, or outcome.',
+    'For resolution_status, use only explicit evidence that the issue was fixed, remains unresolved, or is partly resolved. Positive sentiment, satisfaction, or a generally better experience alone is not proof of resolution.',
+    'The diagnostic_dimension is an optional focus label, not permission to omit other clearly stated diagnostic details.',
+    options.followUpContext.questionText ? 'Question text: ' + options.followUpContext.questionText : 'Question text was not supplied; do not infer wording from question_id.',
+    options.followUpContext.diagnosticDimension ? 'Diagnostic focus: ' + options.followUpContext.diagnosticDimension : 'No diagnostic focus label was supplied.',
+    ...(options.followUpContext.initialFinding ? [
+      'The response is linked to this staff-approved initial finding:',
+      'Initial finding code: ' + options.followUpContext.initialFinding.findingCode,
+      'Initial aspect: ' + options.followUpContext.initialFinding.aspectCode,
+      'Initial issue title: ' + options.followUpContext.initialFinding.issueTitle,
+      'Initial issue summary: ' + options.followUpContext.initialFinding.issueSummary,
+      'Return finding_relationship with type, explanation, and an exact evidence_quote.',
+      'Relationship types: confirmed = direct evidence that the same issue/condition is present; expanded = same issue with new material details, impact, frequency, or affected scope; contradicted = direct evidence conflicts with the original finding; resolved = explicit evidence the original issue has been fixed; not_confirmed = insufficient or ambiguous evidence to assess the original issue; new = a distinct additional issue not represented by the original finding.',
+      'Do not classify as resolved from positive sentiment alone. Do not use contradicted merely because the response is positive. Use not_confirmed whenever direct evidence is insufficient. Use new only for a distinct issue supported by its own evidence.',
+      'The relationship evidence_quote must directly support the chosen relationship and be copied exactly from the comment. If no valid quote supports a relationship, return not_confirmed.',
+    ] : []),
+    'Add diagnostic_findings and finding_relationship to the same JSON object as mentions. Do not omit required diagnostic keys.',
+  ] : [];
   return STUDENT_FEEDBACK_INTELLIGENCE_EXTRACTION_PROMPT + [
     '',
     'For this request, return no more than ' + options.maxAspects + ' mentions.',
     options.allowProposedAspects
       ? 'Unknown aspects may be proposed: use a concise lowercase snake_case aspect_code not in the allowed taxonomy and provide a concise aspect_label.'
       : 'Do not propose unknown aspects. Omit mentions whose aspect_code is not in the allowed taxonomy.',
-  ].join('\n');
+    ...followUpRules,
+  ].join('\\n');
 }
