@@ -93,5 +93,5 @@ export function buildStudentFeedbackIntelligenceExtractionPrompt(options: {
       ? 'Unknown aspects may be proposed: use a concise lowercase snake_case aspect_code not in the allowed taxonomy and provide a concise aspect_label.'
       : 'Do not propose unknown aspects. Omit mentions whose aspect_code is not in the allowed taxonomy.',
     ...followUpRules,
-  ].join('\\n');
+  ].join('\n');
 }
