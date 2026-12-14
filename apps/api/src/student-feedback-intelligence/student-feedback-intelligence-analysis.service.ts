@@ -134,9 +134,18 @@ export class StudentFeedbackIntelligenceAnalysisService {
     const maxAspects = Math.min(10, Math.max(1, Math.trunc(options.maxAspects || 5)));
     const followUpContext = options.questionText || options.diagnosticDimension || options.initialFinding
       ? {
-          questionText: options.questionText,
+          questionText: options.questionText
+            ? redactSensitiveText(options.questionText).slice(0, 2000)
+            : undefined,
           diagnosticDimension: options.diagnosticDimension,
-          initialFinding: options.initialFinding,
+          initialFinding: options.initialFinding
+            ? {
+                findingCode: options.initialFinding.findingCode,
+                aspectCode: options.initialFinding.aspectCode,
+                issueTitle: redactSensitiveText(options.initialFinding.issueTitle).slice(0, 255),
+                issueSummary: redactSensitiveText(options.initialFinding.issueSummary).slice(0, 1000),
+              }
+            : undefined,
         }
       : undefined;
     const system = buildStudentFeedbackIntelligenceExtractionPrompt({
