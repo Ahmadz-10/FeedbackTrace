@@ -35,6 +35,8 @@
   },
   "overrides": {
     "effect": "3.22.1",
-    "postcss": "8.5.35"
+    "postcss": "8.5.35",
+    "glob": "14.0.6",
+    "minimatch": "11.0.13"
   }
 }
