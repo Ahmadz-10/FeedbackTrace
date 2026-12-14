@@ -15,11 +15,24 @@ type Mention = {
   aspectCode: string; proposedAspectLabel: string | null; sentiment: string;
   reasonCategory: string; reasonType: string; reasonDescription: string | null; evidence: Evidence[];
 };
+type DiagnosticValue = { status: 'stated' | 'not_stated'; value?: string; evidenceQuote?: string; reviewRequired?: boolean };
+type DiagnosticFindings = Partial<Record<'condition' | 'frequency' | 'impact' | 'reason' | 'resolution_status', DiagnosticValue>>;
+type FindingRelationship = {
+  type: 'confirmed' | 'expanded' | 'contradicted' | 'resolved' | 'not_confirmed' | 'new';
+  explanation: string; evidenceQuote: string | null; reviewRequired: boolean;
+  reviewStatus?: 'accepted' | 'reclassified' | 'rejected'; reviewNote?: string | null;
+};
 type FeedbackRecord = {
-  id: number; feedbackId: string; feedbackIdGenerated: boolean; questionId: string | null; commentText: string;
+  id: number; feedbackId: string; feedbackIdGenerated: boolean; questionId: string | null;
+  questionText?: string | null; diagnosticDimension?: string | null; respondentId?: string | null;
+  respondentGroups?: string[] | null; groupEligibleCounts?: Record<string, number> | null; commentText: string;
   submittedAt: string | null; responseStage: string | null; formId: string | null; respondentGroup: string | null;
   ratingScore: number | null; ratingScaleMin: number | null; ratingScaleMax: number | null; relatedFindingCode: string | null; qualityFlags: string[] | null;
-  analysis: { status: string; qualityFlags: string[] | null; modelId: string | null; errorMessage: string | null; aspectMentions: Mention[] } | null;
+  analysis: {
+    status: string; qualityFlags: string[] | null; modelId: string | null; errorMessage: string | null;
+    diagnosticFindings?: DiagnosticFindings | null; findingRelationship?: FindingRelationship | null;
+    aspectMentions: Mention[];
+  } | null;
 };
 type BatchDetails = Batch & { records: FeedbackRecord[]; findings: Finding[] };
 type Finding = {
@@ -58,10 +71,19 @@ type FollowUpAssessment = {
     initialFinding: { findingCode: string; issueTitle: string; issueSummary: string; aspectCode: string; findingType: string };
     followUpResponseCount: number;
     formCounts: Record<string, number>;
-    respondentGroupCounts: Record<string, { total: number; sentimentDistribution: Record<string, number>; unclassified: number }>;
+    respondentGroupCounts: Record<string, {
+      total: number; uniqueRespondents: number; sentimentDistribution: Record<string, number>; unclassified: number;
+      noResponses: boolean; sampleSizeWarning: boolean; eligibleCount: number | null;
+      eligibilityCountConflict: boolean; responseCoveragePercent: number | null;
+      diagnosticDimensions: Record<string, { stated: number; notStated: number }>;
+    }>;
     sentimentDistribution: Record<string, number>;
     unclassifiedResponseCount: number;
     observedFollowUpSignal: string;
+    diagnosticSummary: Record<string, { statedCount: number; notStatedCount: number; values: Record<string, number> }>;
+    relationshipDistribution: Record<string, number>;
+    relationshipReviewRequiredCount: number;
+    relationshipReviewedCount: number;
     sourceFeedbackIds: string[];
     supportingEvidenceIds: number[];
     additionalAspects: Array<{ aspectCode: string; uniqueFeedbackCount: number; sentimentDistribution: Record<string, number> }>;
@@ -157,6 +179,8 @@ export default function HomePage() {
   const [editTitle, setEditTitle] = useState('');
   const [editSummary, setEditSummary] = useState('');
   const [editNote, setEditNote] = useState('');
+  const [relationshipReviewBusyId, setRelationshipReviewBusyId] = useState<number | null>(null);
+  const [relationshipTypeOverride, setRelationshipTypeOverride] = useState<FindingRelationship['type']>('not_confirmed');
   const [csv, setCsv] = useState<File | null>(null);
   const [batchTitle, setBatchTitle] = useState('');
   const [surveyPeriod, setSurveyPeriod] = useState('');
@@ -359,6 +383,29 @@ export default function HomePage() {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('reviewFailed'));
     } finally { setLoading(false); }
+  }
+
+  async function reviewFollowUpRelationship(
+    feedbackRecordId: number,
+    action: 'accept' | 'reclassify' | 'reject',
+  ) {
+    if (!selectedBatch) return;
+    setRelationshipReviewBusyId(feedbackRecordId); setError(''); setMessage('');
+    try {
+      const body = action === 'reclassify'
+        ? { action, relationshipType: relationshipTypeOverride, note: 'Reviewed and reclassified by staff.' }
+        : { action, note: 'Reviewed by staff in FeedbackTrace.' };
+      await api('/api/v1/feedback-intelligence/feedback-records/' + feedbackRecordId + '/relationship-review', {
+        method: 'POST', body: JSON.stringify(body),
+      });
+      const detail = await api<BatchDetails>('/api/v1/feedback-intelligence/batches/' + selectedBatch.id + '/results');
+      setSelectedBatch(detail);
+      const assessment = await api<FollowUpAssessment>('/api/v1/feedback-intelligence/batches/' + selectedBatch.id + '/follow-up-assessment');
+      setSelectedFollowUpAssessment(assessment);
+      setMessage(tb('Follow-up relationship review saved.', 'Peninjauan hubungan temuan berhasil disimpan.'));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : tb('Unable to save relationship review.', 'Tidak dapat menyimpan peninjauan hubungan temuan.'));
+    } finally { setRelationshipReviewBusyId(null); }
   }
 
   async function retryBatch(batchId: number) {
@@ -647,7 +694,16 @@ export default function HomePage() {
             {selectedFollowUpAssessment.linkedAssessments.map((assessment) => <article className="feedback-detail" key={assessment.initialFinding.findingCode}>
               <div className="evidence-heading"><b>{assessment.initialFinding.findingCode} · {assessment.initialFinding.issueTitle}</b><span>{assessment.followUpResponseCount} {tb('follow-up responses', 'respons lanjutan')}</span><span>{translateToken(assessment.observedFollowUpSignal, language)}</span></div>
               <p className="muted">{tb('Sentiment', 'Sentimen')}: {Object.entries(assessment.sentimentDistribution).map(([label, count]) => `${translateToken(label, language)} ${count}`).join(' · ')}</p>
-              <p className="muted">{tb('Respondent groups', 'Kelompok responden')}: {Object.entries(assessment.respondentGroupCounts).filter(([, group]) => group.total > 0).map(([group, value]) => `${translateToken(group, language)}: ${value.total}`).join(' · ') || tb('No group metadata', 'Tidak ada metadata kelompok')}</p>
+              <p className="muted">{tb('Relationship classifications', 'Klasifikasi hubungan temuan')}: {Object.entries(assessment.relationshipDistribution).map(([label, count]) => `${translateToken(label, language)} ${count}`).join(' · ')} · {tb('Awaiting review', 'Menunggu peninjauan')}: {assessment.relationshipReviewRequiredCount} · {tb('Reviewed', 'Telah ditinjau')}: {assessment.relationshipReviewedCount}</p>
+              <p className="muted">{tb('Question-aware diagnostics', 'Diagnosis berdasarkan pertanyaan')}: {Object.entries(assessment.diagnosticSummary).map(([dimension, value]) => `${translateToken(dimension, language)}: ${value.statedCount} ${tb('stated', 'disebutkan')} / ${value.notStatedCount} ${tb('not stated', 'tidak disebutkan')}`).join(' · ')}</p>
+              <p className="muted">{tb('Respondent groups', 'Kelompok responden')}: {Object.entries(assessment.respondentGroupCounts).map(([group, value]) => {
+                const parts = [`${translateToken(group, language)}: ${value.total} ${tb('responses', 'respons')}`, `${value.uniqueRespondents} ${tb('unique respondents', 'responden unik')}`];
+                if (value.noResponses) parts.push(tb('no responses', 'tidak ada respons'));
+                if (value.sampleSizeWarning) parts.push(tb('small sample', 'sampel kecil'));
+                if (value.responseCoveragePercent !== null) parts.push(`${value.responseCoveragePercent}% ${tb('coverage', 'cakupan')}`);
+                if (value.eligibilityCountConflict) parts.push(tb('inconsistent eligibility denominators', 'jumlah populasi tidak konsisten'));
+                return parts.join(' · ');
+              }).join(' | ')}</p>
               {assessment.additionalAspects.length > 0 && <p className="muted">{tb('Additional aspects identified', 'Aspek tambahan yang ditemukan')}: {assessment.additionalAspects.map((item) => `${translateToken(item.aspectCode, language)} (${item.uniqueFeedbackCount})`).join(' · ')}</p>}
               <small className="muted">{tb('Evidence IDs', 'ID bukti')}: {assessment.supportingEvidenceIds.join(', ') || '—'}</small>
               <p className="muted">{assessment.interpretation}</p>
@@ -665,6 +721,30 @@ export default function HomePage() {
                 {record.ratingScore !== null && <b>{tb('Rating score', 'Skor rating')}: {record.ratingScore} ({record.ratingScaleMin ?? 1}–{record.ratingScaleMax ?? 5})</b>}
               </div>
               {record.relatedFindingCode && <p className="muted">{tb('Related initial finding', 'Temuan awal terkait')}: {record.relatedFindingCode}</p>}
+              {record.questionText && <p className="muted">{tb('Question', 'Pertanyaan')}: {record.questionText}{record.diagnosticDimension ? ` · ${tb('Diagnostic focus', 'Fokus diagnosis')}: ${translateToken(record.diagnosticDimension, language)}` : ''}</p>}
+              {record.analysis?.diagnosticFindings && <div className="detail-list"><b>{tb('Follow-up diagnostic details', 'Rincian diagnosis tindak lanjut')}</b>
+                {Object.entries(record.analysis.diagnosticFindings).map(([dimension, value]) => <p className="muted" key={dimension}>
+                  {translateToken(dimension, language)}: {value?.status === 'stated' ? value.value : tb('Not stated', 'Tidak disebutkan')}
+                  {value?.reviewRequired ? ` · ${tb('Review evidence', 'Tinjau bukti')}` : ''}
+                  {value?.evidenceQuote ? ` · “${value.evidenceQuote}”` : ''}
+                </p>)}
+              </div>}
+              {record.analysis?.findingRelationship && <div className="detail-list">
+                <b>{tb('Initial-finding relationship', 'Hubungan dengan temuan awal')}: {translateToken(record.analysis.findingRelationship.type, language)}</b>
+                <p className="muted">{record.analysis.findingRelationship.explanation}</p>
+                {record.analysis.findingRelationship.evidenceQuote && <blockquote className="evidence-quote">“{record.analysis.findingRelationship.evidenceQuote}”</blockquote>}
+                <p className="muted">{record.analysis.findingRelationship.reviewStatus
+                  ? tb('Staff review: ', 'Peninjauan staf: ') + translateToken(record.analysis.findingRelationship.reviewStatus, language)
+                  : tb('Staff review required.', 'Memerlukan peninjauan staf.')}</p>
+                {!record.analysis.findingRelationship.reviewStatus && <div className="actions">
+                  <button className="secondary" disabled={relationshipReviewBusyId === record.id || loading} onClick={() => void reviewFollowUpRelationship(record.id, 'accept')}>{tb('Accept', 'Terima')}</button>
+                  <button className="secondary" disabled={relationshipReviewBusyId === record.id || loading} onClick={() => void reviewFollowUpRelationship(record.id, 'reject')}>{tb('Mark not confirmed', 'Tandai belum terkonfirmasi')}</button>
+                  <select value={relationshipTypeOverride} onChange={(event) => setRelationshipTypeOverride(event.target.value as FindingRelationship['type'])} aria-label={tb('Reclassify relationship', 'Ubah klasifikasi hubungan')}>
+                    {['confirmed', 'expanded', 'contradicted', 'resolved', 'not_confirmed', 'new'].map((type) => <option key={type} value={type}>{translateToken(type, language)}</option>)}
+                  </select>
+                  <button className="secondary" disabled={relationshipReviewBusyId === record.id || loading} onClick={() => void reviewFollowUpRelationship(record.id, 'reclassify')}>{tb('Save reclassification', 'Simpan klasifikasi')}</button>
+                </div>}
+              </div>}
               <p className="source-comment">{record.commentText || t('emptyComment')}</p>
               {record.analysis?.errorMessage && <p className="muted">{record.analysis.errorMessage}</p>}
               {record.analysis?.aspectMentions.map((mention, index) => <div className="mention-detail" key={record.id + '-' + index}>
