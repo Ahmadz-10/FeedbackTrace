@@ -32,6 +32,21 @@ function setup() {
     findingReview: {
       create: vi.fn().mockResolvedValue({ id: 22, action: 'approve', newStatus: 'approved' }),
     },
+    feedbackAnalysis: {
+      findUnique: vi.fn().mockResolvedValue({
+        id: 15,
+        findingRelationship: {
+          type: 'expanded',
+          explanation: 'The issue persists and affects more users.',
+          evidenceQuote: 'Students still cannot access the portal.',
+          reviewRequired: true,
+        },
+      }),
+      update: vi.fn().mockImplementation(async ({ data }) => ({ id: 15, ...data })),
+    },
+    findingRelationshipReview: {
+      create: vi.fn().mockResolvedValue({ id: 31, action: 'reclassify', previousType: 'expanded', newType: 'resolved' }),
+    },
   };
   const prisma = {
     feedbackBatch: {
@@ -418,6 +433,51 @@ describe('Student 2 service orchestration', () => {
     prisma.findingReview.count.mockResolvedValueOnce(1);
     await expect(service.enqueueBatch(7)).rejects.toBeInstanceOf(ConflictException);
     expect(queue.add).not.toHaveBeenCalled();
+  });
+
+  it('stores staff relationship reclassification and immutable audit metadata', async () => {
+    const { service, prisma, tx } = setup();
+    const result = await service.reviewFindingRelationship(91, {
+      action: 'reclassify',
+      relationshipType: 'resolved',
+      note: 'Verified closure evidence with the service owner.',
+    }, 8);
+    expect(prisma.$transaction).toHaveBeenCalledOnce();
+    expect(tx.feedbackAnalysis.findUnique).toHaveBeenCalledWith({
+      where: { feedbackRecordId: 91 },
+      select: { id: true, findingRelationship: true },
+    });
+    expect(tx.feedbackAnalysis.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 15 },
+      data: { findingRelationship: expect.objectContaining({
+        type: 'resolved',
+        reviewStatus: 'reclassified',
+        reviewRequired: false,
+        reviewNote: 'Verified closure evidence with the service owner.',
+      }) },
+    }));
+    expect(tx.findingRelationshipReview.create).toHaveBeenCalledWith({
+      data: {
+        feedbackAnalysisId: 15,
+        reviewerId: 8,
+        action: 'reclassify',
+        previousType: 'expanded',
+        newType: 'resolved',
+        note: 'Verified closure evidence with the service owner.',
+      },
+    });
+    expect(result.review.id).toBe(31);
+  });
+
+  it('does not allow a second final decision on a reviewed relationship', async () => {
+    const { service, tx } = setup();
+    tx.feedbackAnalysis.findUnique.mockResolvedValueOnce({
+      id: 15, findingRelationship: { type: 'confirmed', reviewStatus: 'accepted' },
+    });
+    await expect(service.reviewFindingRelationship(91, { action: 'reject' }, 8))
+      .rejects.toBeInstanceOf(ConflictException);
+    expect(tx.feedbackAnalysis.update).not.toHaveBeenCalled();
+    expect(tx.findingRelationshipReview.create).not.toHaveBeenCalled();
   });
 
   it('records staff approval and changes the finding status transactionally', async () => {
