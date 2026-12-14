@@ -5,15 +5,71 @@ const GROUPS = [
   'previously_resolved_cases',
 ] as const;
 const SENTIMENTS = ['positive', 'negative', 'neutral', 'mixed'] as const;
+const RELATIONSHIPS = ['confirmed', 'expanded', 'contradicted', 'resolved', 'not_confirmed', 'new'] as const;
+const DIAGNOSTIC_DIMENSIONS = ['condition', 'frequency', 'impact', 'reason', 'resolution_status'] as const;
+const SMALL_SAMPLE_THRESHOLD = 5;
 type Sentiment = typeof SENTIMENTS[number];
+type Group = typeof GROUPS[number];
+type DiagnosticDimension = typeof DIAGNOSTIC_DIMENSIONS[number];
+
+type DiagnosticValue = { status?: string; value?: string; evidenceQuote?: string; reviewRequired?: boolean };
+type DiagnosticSummary = Record<DiagnosticDimension, {
+  statedCount: number;
+  notStatedCount: number;
+  values: Record<string, number>;
+}>;
+
+function emptyDiagnosticSummary(): DiagnosticSummary {
+  return {
+    condition: { statedCount: 0, notStatedCount: 0, values: {} },
+    frequency: { statedCount: 0, notStatedCount: 0, values: {} },
+    impact: { statedCount: 0, notStatedCount: 0, values: {} },
+    reason: { statedCount: 0, notStatedCount: 0, values: {} },
+    resolution_status: { statedCount: 0, notStatedCount: 0, values: {} },
+  };
+}
+
+function emptyGroupCount() {
+  return {
+    total: 0,
+    uniqueRespondents: 0,
+    sentimentDistribution: { positive: 0, negative: 0, neutral: 0, mixed: 0 } as Record<Sentiment, number>,
+    unclassified: 0,
+    noResponses: true,
+    sampleSizeWarning: false,
+    eligibleCount: null as number | null,
+    eligibilityCountConflict: false,
+    responseCoveragePercent: null as number | null,
+    diagnosticDimensions: {
+      condition: { stated: 0, notStated: 0 },
+      frequency: { stated: 0, notStated: 0 },
+      impact: { stated: 0, notStated: 0 },
+      reason: { stated: 0, notStated: 0 },
+      resolution_status: { stated: 0, notStated: 0 },
+    },
+  };
+}
 
 export interface FollowUpAssessmentRecord {
   feedbackId: string;
   responseStage: string | null;
   formId: string | null;
   respondentGroup: string | null;
+  respondentGroups?: unknown;
+  respondentId?: string | null;
+  groupEligibleCounts?: unknown;
+  questionText?: string | null;
+  diagnosticDimension?: string | null;
   relatedFindingCode: string | null;
   analysis?: {
+    diagnosticFindings?: Partial<Record<DiagnosticDimension, DiagnosticValue>> | null;
+    findingRelationship?: {
+      type?: string;
+      explanation?: string;
+      evidenceQuote?: string | null;
+      reviewRequired?: boolean;
+      reviewStatus?: string;
+    } | null;
     aspectMentions: Array<{
       aspectCode: string;
       sentiment: string;
@@ -53,13 +109,18 @@ export function buildFollowUpAssessment(
     const finding = approvedByCode.get(findingCode)!;
     const linkedRecords = followUps.filter((record) => record.relatedFindingCode === findingCode);
     const sentimentDistribution: Record<Sentiment, number> = { positive: 0, negative: 0, neutral: 0, mixed: 0 };
-    const groupCounts: Record<string, { total: number; sentimentDistribution: Record<Sentiment, number>; unclassified: number }> = {};
-    for (const group of GROUPS) groupCounts[group] = {
-      total: 0, sentimentDistribution: { positive: 0, negative: 0, neutral: 0, mixed: 0 }, unclassified: 0,
-    };
+    const groupCounts = Object.fromEntries(GROUPS.map((group) => [group, emptyGroupCount()])) as Record<Group, ReturnType<typeof emptyGroupCount>>;
+    const groupRespondents = Object.fromEntries(GROUPS.map((group) => [group, new Set<string>()])) as Record<Group, Set<string>>;
+    const groupEligibility = Object.fromEntries(GROUPS.map((group) => [group, new Set<number>()])) as Record<Group, Set<number>>;
     const formCounts: Record<string, number> = {};
     const evidenceIds = new Set<number>();
     const additionalAspectRecords = new Map<string, Map<string, Set<Sentiment>>>();
+    const diagnosticSummary = emptyDiagnosticSummary();
+    const relationshipDistribution: Record<typeof RELATIONSHIPS[number], number> = {
+      confirmed: 0, expanded: 0, contradicted: 0, resolved: 0, not_confirmed: 0, new: 0,
+    };
+    let relationshipReviewRequiredCount = 0;
+    let relationshipReviewedCount = 0;
     let unclassified = 0;
 
     for (const record of linkedRecords) {
@@ -75,12 +136,51 @@ export function buildFollowUpAssessment(
       if (sentiment) sentimentDistribution[sentiment] += 1;
       else unclassified += 1;
 
-      const group = record.respondentGroup;
-      if (group && GROUPS.includes(group as typeof GROUPS[number])) {
-        groupCounts[group].total += 1;
-        if (sentiment) groupCounts[group].sentimentDistribution[sentiment] += 1;
-        else groupCounts[group].unclassified += 1;
+      const rawGroups = Array.isArray(record.respondentGroups)
+        ? record.respondentGroups
+        : record.respondentGroup ? [record.respondentGroup] : [];
+      const groups = [...new Set(rawGroups.filter((group): group is Group =>
+        typeof group === 'string' && GROUPS.includes(group as Group),
+      ))];
+      const respondentKey = record.respondentId?.trim() || record.feedbackId;
+      const eligibleCounts = record.groupEligibleCounts && typeof record.groupEligibleCounts === 'object'
+        ? record.groupEligibleCounts as Record<string, unknown>
+        : {};
+      for (const group of groups) {
+        const count = groupCounts[group];
+        count.total += 1;
+        groupRespondents[group].add(respondentKey);
+        if (sentiment) count.sentimentDistribution[sentiment] += 1;
+        else count.unclassified += 1;
+        const eligible = eligibleCounts[group];
+        if (Number.isSafeInteger(eligible) && Number(eligible) >= 0) groupEligibility[group].add(Number(eligible));
+        for (const dimension of DIAGNOSTIC_DIMENSIONS) {
+          const value = record.analysis?.diagnosticFindings?.[dimension];
+          if (value?.status === 'stated') count.diagnosticDimensions[dimension].stated += 1;
+          else if (value?.status === 'not_stated') count.diagnosticDimensions[dimension].notStated += 1;
+        }
       }
+
+      for (const dimension of DIAGNOSTIC_DIMENSIONS) {
+        const value = record.analysis?.diagnosticFindings?.[dimension];
+        if (!value || value.status === 'not_stated') {
+          if (value) diagnosticSummary[dimension].notStatedCount += 1;
+        } else if (value.status === 'stated') {
+          diagnosticSummary[dimension].statedCount += 1;
+          if (value.value) diagnosticSummary[dimension].values[value.value] = (diagnosticSummary[dimension].values[value.value] ?? 0) + 1;
+        }
+      }
+
+      const relationship = record.analysis?.findingRelationship;
+      if (relationship?.type && RELATIONSHIPS.includes(relationship.type as typeof RELATIONSHIPS[number])) {
+        relationshipDistribution[relationship.type as typeof RELATIONSHIPS[number]] += 1;
+        if (relationship.reviewRequired) relationshipReviewRequiredCount += 1;
+        if (relationship.reviewStatus === 'accepted' || relationship.reviewStatus === 'reclassified' || relationship.reviewStatus === 'rejected') {
+          relationshipReviewedCount += 1;
+          relationshipReviewRequiredCount = Math.max(0, relationshipReviewRequiredCount - 1);
+        }
+      }
+
       for (const mention of relevant) {
         for (const evidence of mention.evidence) if (evidence.status === 'valid') evidenceIds.add(evidence.id);
       }
@@ -90,6 +190,22 @@ export function buildFollowUpAssessment(
         if (SENTIMENTS.includes(mention.sentiment as Sentiment)) perFeedback.add(mention.sentiment as Sentiment);
         perAspect.set(record.feedbackId, perFeedback);
         additionalAspectRecords.set(mention.aspectCode, perAspect);
+      }
+    }
+
+    for (const group of GROUPS) {
+      const count = groupCounts[group];
+      count.uniqueRespondents = groupRespondents[group].size;
+      count.noResponses = count.total === 0;
+      count.sampleSizeWarning = count.total > 0 && count.uniqueRespondents < SMALL_SAMPLE_THRESHOLD;
+      const denominators = groupEligibility[group];
+      if (denominators.size === 1) {
+        count.eligibleCount = [...denominators][0];
+        count.responseCoveragePercent = count.eligibleCount > 0
+          ? Math.round(count.uniqueRespondents / count.eligibleCount * 1000) / 10
+          : null;
+      } else if (denominators.size > 1) {
+        count.eligibilityCountConflict = true;
       }
     }
 
@@ -123,10 +239,14 @@ export function buildFollowUpAssessment(
       sentimentDistribution,
       unclassifiedResponseCount: unclassified,
       observedFollowUpSignal,
+      diagnosticSummary,
+      relationshipDistribution,
+      relationshipReviewRequiredCount,
+      relationshipReviewedCount,
       sourceFeedbackIds: linkedRecords.map((record) => record.feedbackId).sort(),
       supportingEvidenceIds: [...evidenceIds].sort((a, b) => a - b),
       additionalAspects,
-      interpretation: 'Descriptive comparison only. A more positive signal does not prove that an issue was resolved; a negative signal does not establish its cause. Review original comments, respondent-group coverage and the question wording before drawing conclusions.',
+      interpretation: 'Descriptive comparison only. Relationship classifications are provisional until staff review. Resolution requires explicit resolution evidence; sentiment alone is insufficient. Group response coverage is calculated only when an eligible/invited denominator is supplied. Group counts under five unique respondents carry a small-sample warning. Review original comments, question wording, and minority views before drawing conclusions.',
     };
   });
 
