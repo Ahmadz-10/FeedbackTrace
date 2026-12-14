@@ -77,8 +77,8 @@ type FollowUpAssessment = {
     followUpResponseCount: number;
     formCounts: Record<string, number>;
     respondentGroupCounts: Record<string, {
-      total: number; uniqueRespondents: number; sentimentDistribution: Record<string, number>; unclassified: number;
-      noResponses: boolean; sampleSizeWarning: boolean; eligibleCount: number | null;
+      total: number; uniqueRespondents: number | null; responsesWithoutRespondentId: number; sentimentDistribution: Record<string, number>; unclassified: number;
+      noResponses: boolean; sampleSizeWarning: boolean; sampleSizeUnavailable: boolean; eligibleCount: number | null;
       eligibilityCountConflict: boolean; responseCoveragePercent: number | null;
       diagnosticDimensions: Record<string, { stated: number; notStated: number; values: Record<string, number> }>;
     }>;
@@ -738,7 +738,9 @@ export default function HomePage() {
               <p className="muted">{tb('Relationship classifications', 'Klasifikasi hubungan temuan')}: {Object.entries(assessment.relationshipDistribution).map(([label, count]) => `${translateToken(label, language)} ${count}`).join(' · ')} · {tb('Awaiting review', 'Menunggu peninjauan')}: {assessment.relationshipReviewRequiredCount} · {tb('Reviewed', 'Telah ditinjau')}: {assessment.relationshipReviewedCount}</p>
               <p className="muted">{tb('Question-aware diagnostics', 'Diagnosis berdasarkan pertanyaan')}: {Object.entries(assessment.diagnosticSummary).map(([dimension, value]) => `${translateToken(dimension, language)}: ${value.statedCount} ${tb('stated', 'disebutkan')} / ${value.notStatedCount} ${tb('not stated', 'tidak disebutkan')}`).join(' · ')}</p>
               <p className="muted">{tb('Respondent groups', 'Kelompok responden')}: {Object.entries(assessment.respondentGroupCounts).map(([group, value]) => {
-                const parts = [`${translateToken(group, language)}: ${value.total} ${tb('responses', 'respons')}`, `${value.uniqueRespondents} ${tb('unique respondents', 'responden unik')}`];
+                const parts = [`${translateToken(group, language)}: ${value.total} ${tb('responses', 'respons')}`];
+                if (value.uniqueRespondents !== null) parts.push(`${value.uniqueRespondents} ${tb('unique respondents', 'responden unik')}`);
+                if (value.sampleSizeUnavailable) parts.push(`${value.responsesWithoutRespondentId} ${tb('responses lack respondent IDs; unique count unavailable', 'respons tidak memiliki ID responden; jumlah unik tidak tersedia')}`);
                 if (value.noResponses) parts.push(tb('no responses', 'tidak ada respons'));
                 if (value.sampleSizeWarning) parts.push(tb('small sample', 'sampel kecil'));
                 if (value.responseCoveragePercent !== null) parts.push(`${value.responseCoveragePercent}% ${tb('coverage', 'cakupan')}`);
