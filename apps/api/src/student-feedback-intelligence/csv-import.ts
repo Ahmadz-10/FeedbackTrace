@@ -122,6 +122,9 @@ export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
     if (respondentId && respondentId.length > 100) {
       throw new Error('respondent_id exceeds the 100-character limit in CSV row ' + line + '. Use a pseudonymous identifier only.');
     }
+    if (respondentId && respondentId.includes('@')) {
+      throw new Error('respondent_id must be pseudonymous and must not contain an email address in CSV row ' + line + '.');
+    }
     const commentText = valueAt(row, 'comment_text');
 
     if (seen.has(feedbackId)) throw new Error('Duplicate feedback_id in CSV row ' + line + '.');
@@ -165,8 +168,10 @@ export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
     const rawGroup = valueAt(row, 'respondent_group').trim().toLowerCase();
     const respondentGroup = rawGroup || null;
     const rawGroups = valueAt(row, 'respondent_groups').trim().toLowerCase();
-    const respondentGroups = [...new Set((rawGroups ? rawGroups.split(/[;|]/) : rawGroup ? [rawGroup] : [])
-      .map((group) => group.trim()).filter(Boolean))] as FeedbackRespondentGroup[];
+    const respondentGroups = [...new Set([
+      ...(rawGroups ? rawGroups.split(/[;|]/) : []),
+      ...(rawGroup ? [rawGroup] : []),
+    ].map((group) => group.trim()).filter(Boolean))] as FeedbackRespondentGroup[];
     if (respondentGroup && !RESPONDENT_GROUPS.has(respondentGroup as FeedbackRespondentGroup)) {
       throw new Error('Invalid respondent_group in CSV row ' + line + '.');
     }
