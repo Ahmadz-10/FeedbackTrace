@@ -33,6 +33,8 @@ export interface ProblemIdentificationFinding {
   issueSummary: string;
   uniqueFeedbackCount: number;
   sentimentDistribution: Record<string, number>;
+  minorityViews?: unknown;
+  reasonCategory?: string;
   feedbackLinks: Array<{ feedbackRecord: ProblemIdentificationRecord }>;
 }
 
@@ -113,6 +115,8 @@ export function buildProblemIdentification(findings: ProblemIdentificationFindin
         findingType: finding.findingType,
         uniqueFeedbackCount: finding.uniqueFeedbackCount,
         sentimentDistribution: finding.sentimentDistribution,
+        minorityViews: Array.isArray(finding.minorityViews) ? finding.minorityViews : [],
+        reasonCategory: finding.reasonCategory ?? null,
         status,
         targetCriteria,
         sourceFeedbackIds: supportingFeedbackIds,
