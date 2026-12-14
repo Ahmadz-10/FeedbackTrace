@@ -404,6 +404,7 @@ const tokenLabels: Record<string, { en: string; id: string }> = {
   not_confirmed: { en: 'Not confirmed', id: 'Belum terkonfirmasi' },
   new: { en: 'New issue', id: 'Masalah baru' },
   accepted: { en: 'Accepted', id: 'Diterima' },
+  accept: { en: 'Accept', id: 'Terima' },
   reclassified: { en: 'Reclassified', id: 'Diklasifikasikan ulang' },
   affected_students: { en: 'Affected students', id: 'Mahasiswa terdampak' },
   unaffected_users: { en: 'Unaffected users', id: 'Pengguna tidak terdampak' },
