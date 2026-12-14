@@ -294,7 +294,20 @@ export class StudentFeedbackIntelligenceService {
     const batch = await this.prisma.feedbackBatch.findUnique({
       where: { id },
       include: {
-        records: { orderBy: { id: 'asc' }, include: { analysis: { include: { aspectMentions: { include: { evidence: true } } } } } },
+        records: {
+          orderBy: { id: 'asc' },
+          include: {
+            analysis: {
+              include: {
+                aspectMentions: { include: { evidence: true } },
+                relationshipReviews: {
+                  orderBy: { createdAt: 'desc' },
+                  include: { reviewer: { select: { id: true, name: true } } },
+                },
+              },
+            },
+          },
+        },
         findings: true,
       },
     });
