@@ -21,6 +21,10 @@ const optionalSourceIdentifierSchema = z.preprocess(
 export const feedbackCsvRowSchema = z.object({
   feedback_id: optionalSourceIdentifierSchema,
   question_id: optionalSourceIdentifierSchema,
+  question_text: z.string().trim().min(1).max(2000).optional().nullable(),
+  diagnostic_dimension: z.enum(['condition', 'frequency', 'impact', 'reason', 'resolution_status']).optional().nullable(),
+  respondent_id: optionalSourceIdentifierSchema,
+  respondent_groups: z.string().max(250).optional().nullable(),
   // Blank comments remain importable so the pipeline can persist a skipped record and quality flag.
   comment_text: z.string().max(20000),
   submitted_at: z.string().optional().nullable(),
@@ -68,9 +72,13 @@ export type AnalysisStatus = z.infer<typeof analysisStatusSchema>;
 export type ImportBatchInput = z.infer<typeof importBatchSchema>;
 export type StudentFeedbackIntelligenceReviewInput = z.infer<typeof studentFeedbackIntelligenceReviewSchema>;
 
-export const STUDENT_FEEDBACK_INTELLIGENCE_SCHEMA_VERSION = '1.0';
-export const STUDENT_FEEDBACK_INTELLIGENCE_PROMPT_VERSION = 'extraction_v6';
-export const STUDENT_FEEDBACK_INTELLIGENCE_PIPELINE_VERSION = 'student-feedback-intelligence-node-1.1.0';
+export const STUDENT_FEEDBACK_INTELLIGENCE_SCHEMA_VERSION = '1.1';
+export const STUDENT_FEEDBACK_INTELLIGENCE_PROMPT_VERSION = 'extraction_v7';
+export const STUDENT_FEEDBACK_INTELLIGENCE_PIPELINE_VERSION = 'student-feedback-intelligence-node-1.2.0';
+
+export const diagnosticDimensionSchema = z.enum(['condition', 'frequency', 'impact', 'reason', 'resolution_status']);
+export const findingRelationshipTypeSchema = z.enum(['confirmed', 'expanded', 'contradicted', 'resolved', 'not_confirmed', 'new']);
+
 
 export const ASPECT_TAXONOMY = [
   { code: 'procedure_clarity', name: 'Kejelasan prosedur', keywords: ['prosedur', 'alur', 'langkah', 'procedure', 'process'] },
