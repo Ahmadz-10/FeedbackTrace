@@ -36,7 +36,7 @@ model FeedbackBatch {
   surveyPeriod   String?          @map("survey_period") @db.VarChar(50)
   serviceDomain  String?          @map("service_domain") @db.VarChar(120)
   taxonomyVersion String          @default("taxonomy-v1") @map("taxonomy_version") @db.VarChar(40)
-  schemaVersion  String           @default("1.0") @map("schema_version") @db.VarChar(20)
+  schemaVersion  String           @default("1.1") @map("schema_version") @db.VarChar(20)
   status         String           @default("pending") @db.VarChar(30)
   options        Json?
   aiRequestId    String?          @map("ai_request_id") @db.VarChar(100)
