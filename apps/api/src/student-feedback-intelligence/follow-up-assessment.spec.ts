@@ -145,6 +145,26 @@ describe('Follow-up assessment', () => {
     });
   });
 
+  it('does not estimate unique respondents or coverage when respondent IDs are absent', () => {
+    const result = buildFollowUpAssessment([
+      response({
+        feedbackId: 'FU-NO-ID',
+        respondentGroups: ['affected_students'],
+        respondentId: null,
+        groupEligibleCounts: { affected_students: 100 },
+      }),
+    ], [initialFinding]);
+    expect(result.linkedAssessments[0].respondentGroupCounts.affected_students).toMatchObject({
+      total: 1,
+      uniqueRespondents: null,
+      responsesWithoutRespondentId: 1,
+      sampleSizeUnavailable: true,
+      sampleSizeWarning: false,
+      eligibleCount: 100,
+      responseCoveragePercent: null,
+    });
+  });
+
   it('does not treat follow-up sentiment as proof of issue resolution', () => {
     const result = buildFollowUpAssessment([
       response({ analysis: { aspectMentions: [{
