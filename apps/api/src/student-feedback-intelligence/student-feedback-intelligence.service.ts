@@ -408,6 +408,8 @@ export class StudentFeedbackIntelligenceService {
         issueSummary: true,
         uniqueFeedbackCount: true,
         sentimentDistribution: true,
+        minorityViews: true,
+        reasonCategory: true,
         feedbackLinks: {
           select: {
             feedbackRecord: {
