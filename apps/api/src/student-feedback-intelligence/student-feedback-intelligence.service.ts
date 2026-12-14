@@ -81,7 +81,17 @@ export class StudentFeedbackIntelligenceService {
         status: 'queueing',
         stats: { totalFeedbacks: records.length, processedFeedbacks: 0, progressPercent: 0 },
         options: { allowProposedAspects, maxAspectsPerFeedback },
-        records: { createMany: { data: records } },
+        records: {
+          createMany: {
+            data: records.map((record) => ({
+              ...record,
+              respondentGroups: record.respondentGroups as Prisma.InputJsonValue,
+              groupEligibleCounts: record.groupEligibleCounts
+                ? record.groupEligibleCounts as Prisma.InputJsonValue
+                : Prisma.DbNull,
+            })),
+          },
+        },
       },
       include: { _count: { select: { records: true } } },
     });
