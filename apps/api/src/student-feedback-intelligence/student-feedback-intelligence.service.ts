@@ -834,10 +834,10 @@ export class StudentFeedbackIntelligenceService {
               qualityFlags: result.qualityFlags as Prisma.InputJsonValue,
               diagnosticFindings: result.diagnosticFindings
                 ? result.diagnosticFindings as unknown as Prisma.InputJsonValue
-                : Prisma.JsonNull,
+                : Prisma.DbNull,
               findingRelationship: result.findingRelationship
                 ? result.findingRelationship as unknown as Prisma.InputJsonValue
-                : Prisma.JsonNull,
+                : Prisma.DbNull,
               errorMessage: result.error,
               aspectMentions: {
                 create: result.mentions.map((mention) => ({
