@@ -152,6 +152,17 @@ describe('Student 2 rating and two-stage CSV metadata', () => {
     });
   });
 
+  it('unions the legacy respondent_group with additional group memberships', () => {
+    const [row] = parseFeedbackCsv(csv(
+      'comment_text,respondent_group,respondent_groups\nKomentar,affected_students,potentially_affected_students',
+    ));
+    expect(row.respondentGroups).toEqual(['potentially_affected_students', 'affected_students']);
+  });
+
+  it('rejects an email address in the pseudonymous respondent ID field', () => {
+    expect(() => parseFeedbackCsv(csv('comment_text,respondent_id\nKomentar,student@example.com'))).toThrow(/must be pseudonymous/);
+  });
+
   it('accepts group eligible counts for defensible response coverage', () => {
     const [row] = parseFeedbackCsv(csv(
       'comment_text,respondent_group,group_eligible_counts\n' +
