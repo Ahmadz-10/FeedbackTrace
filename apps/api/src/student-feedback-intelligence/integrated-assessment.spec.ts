@@ -41,6 +41,58 @@ describe('Integrated two-stage assessment', () => {
     expect(result.notes.join(' ')).toContain('not an AI accuracy score');
   });
 
+  it('retains initial evidence, minority views and follow-up diagnostic review context', () => {
+    const result = buildIntegratedAssessment({
+      ...initial,
+      items: [{
+        ...initial.items[0],
+        issueTitle: 'Portal access failure',
+        issueSummary: 'Initial feedback says portal is unavailable.',
+        aspectCode: 'digital_service_usability',
+        findingType: 'service_weakness',
+        sourceFeedbackIds: ['F-1', 'F-2'],
+        supportingEvidenceIds: [10, 11],
+        respondentGroupCounts: { affected_students: 2 },
+        minorityViews: [{ feedback_id: 'F-2', sentiment: 'positive' }],
+        ratingContext: { ratedResponseCount: 2 },
+      }],
+    }, {
+      ...followUp,
+      linkedAssessments: [{
+        ...followUp.linkedAssessments[0],
+        initialFinding: {
+          findingCode: 'FND-1', aspectCode: 'service_speed',
+          issueTitle: 'Slow service', issueSummary: 'Queues are long', findingType: 'service_weakness',
+        },
+        sourceFeedbackIds: ['FU-1'],
+        supportingEvidenceIds: [20],
+        relationshipDistribution: { confirmed: 1, resolved: 0 },
+        relationshipReviewRequiredCount: 1,
+        relationshipReviewedCount: 0,
+        diagnosticSummary: { frequency: { statedCount: 1, notStatedCount: 0, values: { weekly: 1 } } },
+        respondentGroupCounts: { affected_students: { responseCoveragePercent: 50, sampleSizeWarning: true } },
+      }],
+    });
+    expect(result.comparedInitialFindings[0].initialContext).toMatchObject({
+      findingId: 'FND-1',
+      issueTitle: 'Portal access failure',
+      sourceFeedbackIds: ['F-1', 'F-2'],
+      supportingEvidenceIds: [10, 11],
+      minorityViews: [{ feedback_id: 'F-2', sentiment: 'positive' }],
+    });
+    expect(result.comparedInitialFindings[0].evidenceTraceability).toMatchObject({
+      initialFeedbackIds: ['F-1', 'F-2'], initialEvidenceIds: [10, 11],
+      followUpFeedbackIds: ['FU-1'], followUpEvidenceIds: [20],
+    });
+    expect(result.synthesis).toMatchObject({
+      relationshipDistribution: { confirmed: 1, resolved: 0 },
+      relationshipReviewRequiredCount: 1,
+      relationshipReviewedCount: 0,
+      groupsWithResponseCoverage: 1,
+      smallSampleGroupCount: 1,
+    });
+  });
+
   it('returns null link coverage when the follow-up batch is empty', () => {
     const result = buildIntegratedAssessment(initial, {
       ...followUp,
