@@ -63,6 +63,10 @@ model FeedbackRecord {
   feedbackId          String                 @map("feedback_id") @db.VarChar(100)
   feedbackIdGenerated Boolean                @default(false) @map("feedback_id_generated")
   questionId          String?                @map("question_id") @db.VarChar(100)
+  questionText        String?                @map("question_text") @db.VarChar(2000)
+  diagnosticDimension String?                @map("diagnostic_dimension") @db.VarChar(40)
+  respondentId        String?                @map("respondent_id") @db.VarChar(100)
+  respondentGroups    Json?                  @map("respondent_groups")
   commentText         String                 @map("comment_text") @db.Text
   normalizedText String?                @map("normalized_text") @db.Text
   languageHint   String?                @map("language_hint") @db.VarChar(20)
@@ -100,6 +104,8 @@ model FeedbackAnalysis {
   schemaVersion    String?                @map("schema_version") @db.VarChar(20)
   processingMs     Int?                   @map("processing_ms")
   qualityFlags     Json?                  @map("quality_flags")
+  diagnosticFindings Json?                 @map("diagnostic_findings")
+  findingRelationship Json?                @map("finding_relationship")
   errorMessage     String?                @map("error_message") @db.Text
   aspectMentions   FeedbackAspectMention[]
   createdAt        DateTime               @default(now()) @map("created_at")
