@@ -17,6 +17,7 @@ export interface FeedbackCsvRecord {
   diagnosticDimension: 'condition' | 'frequency' | 'impact' | 'reason' | 'resolution_status' | null;
   respondentId: string | null;
   respondentGroups: FeedbackRespondentGroup[];
+  groupEligibleCounts: Partial<Record<FeedbackRespondentGroup, number>> | null;
   commentText: string;
   languageHint: string | null;
   submittedAt?: Date;
@@ -174,6 +175,31 @@ export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
       throw new Error('Invalid respondent_groups in CSV row ' + line + ': ' + invalidGroups.join(', ') + '.');
     }
     if (respondentGroups.length > 4) throw new Error('A feedback record may belong to at most four respondent groups.');
+    let groupEligibleCounts: Partial<Record<FeedbackRespondentGroup, number>> | null = null;
+    const rawEligibleCounts = valueAt(row, 'group_eligible_counts').trim();
+    if (rawEligibleCounts) {
+      let parsedEligibleCounts: unknown;
+      try {
+        parsedEligibleCounts = JSON.parse(rawEligibleCounts);
+      } catch {
+        throw new Error('group_eligible_counts must be a JSON object in CSV row ' + line + '.');
+      }
+      if (!parsedEligibleCounts || typeof parsedEligibleCounts !== 'object' || Array.isArray(parsedEligibleCounts)) {
+        throw new Error('group_eligible_counts must be a JSON object in CSV row ' + line + '.');
+      }
+      const entries = Object.entries(parsedEligibleCounts as Record<string, unknown>);
+      const result: Partial<Record<FeedbackRespondentGroup, number>> = {};
+      for (const [group, count] of entries) {
+        if (!RESPONDENT_GROUPS.has(group as FeedbackRespondentGroup)) {
+          throw new Error('Invalid group in group_eligible_counts in CSV row ' + line + '.');
+        }
+        if (!Number.isSafeInteger(count) || Number(count) < 0 || Number(count) > 100000000) {
+          throw new Error('Eligible counts must be non-negative whole numbers in CSV row ' + line + '.');
+        }
+        result[group as FeedbackRespondentGroup] = Number(count);
+      }
+      groupEligibleCounts = result;
+    }
 
     const relatedFindingCode = valueAt(row, 'related_finding_code').trim() || null;
     if (relatedFindingCode && relatedFindingCode.length > 100) {
@@ -208,6 +234,7 @@ export function parseFeedbackCsv(buffer: Buffer): FeedbackCsvRecord[] {
       diagnosticDimension: diagnosticDimension as FeedbackCsvRecord['diagnosticDimension'],
       respondentId,
       respondentGroups,
+      groupEligibleCounts,
       commentText,
       languageHint: rawLanguage ? rawLanguage.slice(0, 20) : null,
       ...(submittedAt ? { submittedAt } : {}),
