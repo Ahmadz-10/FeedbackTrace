@@ -41,6 +41,8 @@ function emptyGroupCount() {
     sampleSizeWarning: false,
     eligibleCount: null as number | null,
     eligibilityCountConflict: false,
+    responsesWithoutEligibleCount: 0,
+    responseCoverageUnavailable: false,
     responseCoveragePercent: null as number | null,
     diagnosticDimensions: {
       condition: { stated: 0, notStated: 0, values: {} as Record<string, number> },
@@ -115,6 +117,7 @@ export function buildFollowUpAssessment(
     const groupRespondents = Object.fromEntries(GROUPS.map((group) => [group, new Set<string>()])) as Record<Group, Set<string>>;
     const groupMissingRespondentIds = Object.fromEntries(GROUPS.map((group) => [group, 0])) as Record<Group, number>;
     const groupEligibility = Object.fromEntries(GROUPS.map((group) => [group, new Set<number>()])) as Record<Group, Set<number>>;
+    const groupMissingEligibilityCounts = Object.fromEntries(GROUPS.map((group) => [group, 0])) as Record<Group, number>;
     const formCounts: Record<string, number> = {};
     const evidenceIds = new Set<number>();
     const additionalAspectRecords = new Map<string, Map<string, Set<Sentiment>>>();
@@ -157,7 +160,11 @@ export function buildFollowUpAssessment(
         if (sentiment) count.sentimentDistribution[sentiment] += 1;
         else count.unclassified += 1;
         const eligible = eligibleCounts[group];
-        if (Number.isSafeInteger(eligible) && Number(eligible) >= 0) groupEligibility[group].add(Number(eligible));
+        if (Number.isSafeInteger(eligible) && Number(eligible) >= 0) {
+          groupEligibility[group].add(Number(eligible));
+        } else {
+          groupMissingEligibilityCounts[group] += 1;
+        }
         for (const dimension of DIAGNOSTIC_DIMENSIONS) {
           const value = record.analysis?.diagnosticFindings?.[dimension];
           if (value?.status === 'stated') {
@@ -213,13 +220,19 @@ export function buildFollowUpAssessment(
       count.sampleSizeWarning = count.uniqueRespondents !== null && count.uniqueRespondents > 0
         && count.uniqueRespondents < SMALL_SAMPLE_THRESHOLD;
       const denominators = groupEligibility[group];
-      if (denominators.size === 1) {
-        count.eligibleCount = [...denominators][0];
-        count.responseCoveragePercent = count.eligibleCount > 0 && count.uniqueRespondents !== null
-          ? Math.round(count.uniqueRespondents / count.eligibleCount * 1000) / 10
-          : null;
-      } else if (denominators.size > 1) {
+      count.responsesWithoutEligibleCount = groupMissingEligibilityCounts[group];
+      count.responseCoverageUnavailable = count.total > 0 && count.responsesWithoutEligibleCount > 0;
+      if (denominators.size > 1) {
         count.eligibilityCountConflict = true;
+      } else if (denominators.size === 1 && !count.responseCoverageUnavailable) {
+        count.eligibleCount = [...denominators][0];
+        if (count.eligibleCount === 0 || (count.uniqueRespondents !== null && count.uniqueRespondents > count.eligibleCount)) {
+          count.eligibilityCountConflict = true;
+        } else {
+          count.responseCoveragePercent = count.uniqueRespondents !== null
+            ? Math.round(count.uniqueRespondents / count.eligibleCount * 1000) / 10
+            : null;
+        }
       }
     }
 
