@@ -79,7 +79,8 @@ type FollowUpAssessment = {
     respondentGroupCounts: Record<string, {
       total: number; uniqueRespondents: number | null; responsesWithoutRespondentId: number; sentimentDistribution: Record<string, number>; unclassified: number;
       noResponses: boolean; sampleSizeWarning: boolean; sampleSizeUnavailable: boolean; eligibleCount: number | null;
-      eligibilityCountConflict: boolean; responseCoveragePercent: number | null;
+      eligibilityCountConflict: boolean; responsesWithoutEligibleCount: number;
+      responseCoverageUnavailable: boolean; responseCoveragePercent: number | null;
       diagnosticDimensions: Record<string, { stated: number; notStated: number; values: Record<string, number> }>;
     }>;
     sentimentDistribution: Record<string, number>;
@@ -744,7 +745,8 @@ export default function HomePage() {
                 if (value.noResponses) parts.push(tb('no responses', 'tidak ada respons'));
                 if (value.sampleSizeWarning) parts.push(tb('small sample', 'sampel kecil'));
                 if (value.responseCoveragePercent !== null) parts.push(`${value.responseCoveragePercent}% ${tb('coverage', 'cakupan')}`);
-                if (value.eligibilityCountConflict) parts.push(tb('inconsistent eligibility denominators', 'jumlah populasi tidak konsisten'));
+                if (value.responseCoverageUnavailable) parts.push(`${value.responsesWithoutEligibleCount} ${tb('responses missing eligible counts; coverage unavailable', 'respons tanpa jumlah populasi; cakupan tidak tersedia')}`);
+                if (value.eligibilityCountConflict) parts.push(tb('inconsistent eligibility denominators or coverage > 100%', 'jumlah populasi tidak konsisten atau cakupan > 100%'));
                 const groupDiagnostics = Object.entries(value.diagnosticDimensions)
                   .filter(([, summary]) => summary.stated > 0 || summary.notStated > 0 || Object.keys(summary.values || {}).length > 0)
                   .map(([dimension, summary]) => {
