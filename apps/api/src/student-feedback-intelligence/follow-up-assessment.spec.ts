@@ -165,6 +165,43 @@ describe('Follow-up assessment', () => {
     });
   });
 
+  it('withholds response coverage when any group response lacks its eligible denominator', () => {
+    const result = buildFollowUpAssessment([
+      response({
+        feedbackId: 'FU-HAS-DENOMINATOR',
+        respondentId: 'RESP-1',
+        groupEligibleCounts: { affected_students: 100 },
+      }),
+      response({
+        feedbackId: 'FU-MISSING-DENOMINATOR',
+        respondentId: 'RESP-2',
+        groupEligibleCounts: null,
+      }),
+    ], [initialFinding]);
+    expect(result.linkedAssessments[0].respondentGroupCounts.affected_students).toMatchObject({
+      total: 2,
+      uniqueRespondents: 2,
+      eligibleCount: null,
+      responsesWithoutEligibleCount: 1,
+      responseCoverageUnavailable: true,
+      responseCoveragePercent: null,
+      eligibilityCountConflict: false,
+    });
+  });
+
+  it('does not report response coverage above 100 percent', () => {
+    const result = buildFollowUpAssessment([
+      response({ feedbackId: 'FU-1', respondentId: 'RESP-1', groupEligibleCounts: { affected_students: 1 } }),
+      response({ feedbackId: 'FU-2', respondentId: 'RESP-2', groupEligibleCounts: { affected_students: 1 } }),
+    ], [initialFinding]);
+    expect(result.linkedAssessments[0].respondentGroupCounts.affected_students).toMatchObject({
+      uniqueRespondents: 2,
+      eligibleCount: 1,
+      eligibilityCountConflict: true,
+      responseCoveragePercent: null,
+    });
+  });
+
   it('does not treat follow-up sentiment as proof of issue resolution', () => {
     const result = buildFollowUpAssessment([
       response({ analysis: { aspectMentions: [{
