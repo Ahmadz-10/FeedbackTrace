@@ -14,6 +14,7 @@ describe('Student 2 CSV import validation', () => {
       diagnosticDimension: null,
       respondentId: null,
       respondentGroups: [],
+      groupEligibleCounts: null,
       commentText: ' antrean lama ',
       languageHint: 'id',
       responseStage: null,
@@ -149,6 +150,19 @@ describe('Student 2 rating and two-stage CSV metadata', () => {
       respondentId: 'R-100',
       respondentGroups: ['affected_students', 'potentially_affected_students'],
     });
+  });
+
+  it('accepts group eligible counts for defensible response coverage', () => {
+    const [row] = parseFeedbackCsv(csv(
+      'comment_text,respondent_group,group_eligible_counts\\n' +
+      'Antrean masih lama,affected_students,"{""affected_students"":120}"',
+    ));
+    expect(row.groupEligibleCounts).toEqual({ affected_students: 120 });
+  });
+
+  it('rejects malformed or negative group eligible counts', () => {
+    expect(() => parseFeedbackCsv(csv('comment_text,group_eligible_counts\\nKomentar,not-json'))).toThrow(/JSON object/);
+    expect(() => parseFeedbackCsv(csv('comment_text,group_eligible_counts\\nKomentar,"{""affected_students"":-2}"'))).toThrow(/non-negative whole numbers/);
   });
 
   it('rejects unsupported diagnostic dimensions, overlong questions and invalid group metadata', () => {
