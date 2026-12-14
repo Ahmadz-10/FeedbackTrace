@@ -629,9 +629,21 @@ export class StudentFeedbackIntelligenceService {
 
     try {
     const options = (batch.options ?? {}) as { allowProposedAspects?: boolean; maxAspectsPerFeedback?: number };
+    const linkedFindingCodes = [...new Set(batch.records
+      .map((record) => record.relatedFindingCode)
+      .filter((code): code is string => Boolean(code)))];
+    const linkedInitialFindings = linkedFindingCodes.length
+      ? await this.prisma.consolidatedFinding.findMany({
+          where: { findingCode: { in: linkedFindingCodes }, reviewStatus: 'approved' },
+          select: { findingCode: true, aspectCode: true, issueTitle: true, issueSummary: true },
+        })
+      : [];
+    const linkedFindingByCode = new Map(linkedInitialFindings.map((finding) => [finding.findingCode, finding]));
     const results: Array<{
       recordId: number; feedbackId: string; commentText: string; status: string;
       mentions: AnalyzedMention[]; qualityFlags: string[]; error?: string; modelId?: string;
+      diagnosticFindings?: Awaited<ReturnType<typeof this.analysis.analyzeComment>>['diagnosticFindings'];
+      findingRelationship?: Awaited<ReturnType<typeof this.analysis.analyzeComment>>['findingRelationship'];
     }> = [];
 
     const persistProgress = async () => {
@@ -664,10 +676,16 @@ export class StudentFeedbackIntelligenceService {
         const analyzed = await withAnalysisRetry(
           async (attempt) => {
             analysisAttempts += 1;
+            const initialFinding = record.relatedFindingCode
+              ? linkedFindingByCode.get(record.relatedFindingCode)
+              : undefined;
             const analyzed = await this.analysis.analyzeComment(record.commentText, {
               allowProposedAspects: options.allowProposedAspects ?? false,
               maxAspects: options.maxAspectsPerFeedback ?? 5,
               languageHint: record.languageHint ?? undefined,
+              questionText: record.responseStage === 'follow_up' ? record.questionText ?? undefined : undefined,
+              diagnosticDimension: record.responseStage === 'follow_up' ? record.diagnosticDimension ?? undefined : undefined,
+              ...(initialFinding ? { initialFinding } : {}),
             });
             const evidenceFailed = analyzed.qualityFlags.includes('invalid_evidence')
               || analyzed.qualityFlags.includes('missing_evidence');
@@ -687,6 +705,8 @@ export class StudentFeedbackIntelligenceService {
         results.push({
           recordId: record.id, feedbackId: record.feedbackId, commentText: record.commentText,
           status: 'analyzed', mentions: analyzed.mentions, qualityFlags: analyzed.qualityFlags, modelId: analyzed.modelId,
+          diagnosticFindings: analyzed.diagnosticFindings,
+          findingRelationship: analyzed.findingRelationship,
         });
         await persistProgress();
       } catch (error) {
@@ -734,6 +754,12 @@ export class StudentFeedbackIntelligenceService {
               pipelineVersion: STUDENT_FEEDBACK_INTELLIGENCE_PIPELINE_VERSION,
               schemaVersion: STUDENT_FEEDBACK_INTELLIGENCE_SCHEMA_VERSION,
               qualityFlags: result.qualityFlags as Prisma.InputJsonValue,
+              diagnosticFindings: result.diagnosticFindings
+                ? result.diagnosticFindings as unknown as Prisma.InputJsonValue
+                : Prisma.JsonNull,
+              findingRelationship: result.findingRelationship
+                ? result.findingRelationship as unknown as Prisma.InputJsonValue
+                : Prisma.JsonNull,
               errorMessage: result.error,
               aspectMentions: {
                 create: result.mentions.map((mention) => ({
