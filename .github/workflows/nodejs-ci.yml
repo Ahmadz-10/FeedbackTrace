@@ -6,6 +6,7 @@ on:
       - main
       - feature/student-1-adaptive-form-generation
       - feature/student-2-feedback-intelligence
+      - fix/student-2-security-audit-revised-2026-12-14
     paths:
       - "apps/**"
       - "packages/**"
@@ -92,6 +93,10 @@ jobs:
         run: npm run validate:student-2:dataset
       - name: Run API unit tests
         run: npm test
+      - name: Verify patched dependency tree
+        run: npm ls vitest @vitest/mocker tinypool csv-parse glob minimatch
+      - name: Audit dependencies
+        run: npm audit --audit-level=moderate
       - name: Run Student 2 feedback-intelligence evaluation smoke test
         run: >-
           npm run evaluate:student-2 --
