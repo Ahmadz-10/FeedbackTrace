@@ -50,6 +50,28 @@ describe('Problem Identification', () => {
     expect(result.ratingContext.interpretation).toContain('not a satisfaction percentage');
   });
 
+  it('retains overlapping respondent cohorts when proposing follow-up criteria', () => {
+    const [result] = buildProblemIdentification([finding({
+      feedbackLinks: [{
+        feedbackRecord: {
+          feedbackId: 'FB-OVERLAP',
+          responseStage: 'initial',
+          formId: 'FORM-1',
+          respondentGroup: 'affected_students',
+          respondentGroups: ['potentially_affected_students'],
+          ratingScore: null,
+          ratingScaleMin: null,
+          ratingScaleMax: null,
+        },
+      }],
+    })]);
+    expect(result.respondentGroupCounts).toMatchObject({
+      affected_students: 1,
+      potentially_affected_students: 1,
+    });
+    expect(result.targetCriteria?.targetGroups).toEqual(['affected_students', 'potentially_affected_students']);
+  });
+
   it('does not manufacture target groups when respondent-group metadata is missing', () => {
     const [result] = buildProblemIdentification([finding({
       feedbackLinks: [{ feedbackRecord: {
