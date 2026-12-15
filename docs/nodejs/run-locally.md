@@ -7,12 +7,12 @@ Verify the required runtime first:
     node --version
     npm --version
 
-Expected versions: Node.js `v26.10.0` and npm `11.19.1`.
+Expected versions: Node.js `v24.24.0` and npm `11.21.3`.
 
 ## Prerequisites
 
-- Node.js 26.10.0 (pinned in `.nvmrc`)
-- npm 11.19.1 (declared by `package.json`)
+- Node.js 24.24.0 (pinned in `.nvmrc`)
+- npm 11.21.3 (declared by `package.json`)
 - Docker Desktop
 - Groq API key for live feedback analysis
 
