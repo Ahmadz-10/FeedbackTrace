@@ -2,10 +2,22 @@
 
 All commands below use PowerShell from the repository root.
 
+Verify the required runtime before installing dependencies:
+
+    node --version
+    npm --version
+
+Expected versions:
+
+- Node.js: `v26.10.0`
+- npm: `11.19.1`
+
+The GitHub Actions workflow uses the same versions.
+
 ## Prerequisites
 
-- Node.js 22.16+
-- npm 10+
+- Node.js 26.10.0 (pinned in `.nvmrc`)
+- npm 11.19.1 (pinned in `package.json`)
 - Docker Desktop
 - Groq API key for live feedback analysis
 
