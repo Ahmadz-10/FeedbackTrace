@@ -28,10 +28,13 @@ The project declares this runtime in the root `package.json`. Do not use Node 27
 - NestJS 11.x
 - Prisma ORM 7.10.x (compatibility under Node 26 is being tested; Prisma 7's published system requirements do not list Node 26)
 - TypeScript 5.9.x
+- Vitest 5.1.x
 - PostgreSQL 17
 - Redis 7 and BullMQ 5
 
-NestJS remains on major version 11 because the current API uses its stable module architecture and no Nest 12-only capability is needed for the Node 26 experiment. Prisma remains at major version 7 for the first test pass to isolate whether the runtime works before attempting the significantly larger Prisma 8 API migration.
+Next.js 16 uses the supported App Router setup and does not require this project to change its page or component architecture. Vitest 5 supports Node.js 22.12 and newer. The existing API tests use standard Vitest APIs; CI validates the upgrade.
+
+NestJS remains on major version 11 because it already runs on Node 26 and the current API does not need Nest 12-only behavior. Prisma remains on major version 7 for this first test pass to isolate Node 26 behavior; its published requirements do not list Node 26, so treat this compatibility as empirically tested rather than vendor-certified.
 
 ## Prerequisites
 
@@ -81,4 +84,4 @@ To apply checked-in migrations in deployment, run `npm run db:deploy` after buil
 
 ## Test status and limitations
 
-A successful GitHub Actions run is required before this branch can be considered compatible. A successful run with Prisma 7 would demonstrate that this application works in the test environment, but it would not override Prisma's published support matrix. If Prisma 7 fails on Node 26, the next supported path is to evaluate Prisma 8's Node 26-compatible API on this test branch; that is a separate ORM migration, not a routine runtime bump.
+A successful GitHub Actions run is required before this branch can be considered compatible. A successful run with Prisma 7 demonstrates that this application works in the test environment, but it does not change Prisma's published support matrix. If a future environment exposes Prisma 7 runtime incompatibility, evaluate Prisma 8 separately: it is a Node 26-compatible release candidate with breaking API changes, not a routine runtime bump.
