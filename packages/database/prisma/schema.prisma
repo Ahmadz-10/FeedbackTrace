@@ -24,6 +24,7 @@ model User {
   updatedAt    DateTime       @updatedAt @map("updated_at")
   batches      FeedbackBatch[]
   reviews      FindingReview[]
+  relationshipReviews FindingRelationshipReview[]
   @@map("users")
 }
 
@@ -32,7 +33,10 @@ model FeedbackBatch {
   batchCode      String           @unique @map("batch_code") @db.VarChar(100)
   title          String?          @db.VarChar(255)
   source         String?          @db.VarChar(100)
-  schemaVersion  String           @default("1.0") @map("schema_version") @db.VarChar(20)
+  surveyPeriod   String?          @map("survey_period") @db.VarChar(50)
+  serviceDomain  String?          @map("service_domain") @db.VarChar(120)
+  taxonomyVersion String          @default("taxonomy-v1") @map("taxonomy_version") @db.VarChar(40)
+  schemaVersion  String           @default("1.1") @map("schema_version") @db.VarChar(20)
   status         String           @default("pending") @db.VarChar(30)
   options        Json?
   aiRequestId    String?          @map("ai_request_id") @db.VarChar(100)
@@ -49,6 +53,7 @@ model FeedbackBatch {
   createdAt      DateTime         @default(now()) @map("created_at")
   updatedAt      DateTime         @updatedAt @map("updated_at")
   @@index([status])
+  @@index([surveyPeriod, serviceDomain])
   @@map("feedback_batches")
 }
 
@@ -59,10 +64,22 @@ model FeedbackRecord {
   feedbackId          String                 @map("feedback_id") @db.VarChar(100)
   feedbackIdGenerated Boolean                @default(false) @map("feedback_id_generated")
   questionId          String?                @map("question_id") @db.VarChar(100)
+  questionText        String?                @map("question_text") @db.VarChar(2000)
+  diagnosticDimension String?                @map("diagnostic_dimension") @db.VarChar(40)
+  respondentId        String?                @map("respondent_id") @db.VarChar(100)
+  respondentGroups    Json?                  @map("respondent_groups")
+  groupEligibleCounts  Json?                  @map("group_eligible_counts")
   commentText         String                 @map("comment_text") @db.Text
   normalizedText String?                @map("normalized_text") @db.Text
   languageHint   String?                @map("language_hint") @db.VarChar(20)
   submittedAt    DateTime?              @map("submitted_at")
+  responseStage  String?                @map("response_stage") @db.VarChar(20)
+  formId         String?                @map("form_id") @db.VarChar(20)
+  respondentGroup String?               @map("respondent_group") @db.VarChar(50)
+  relatedFindingCode String?             @map("related_finding_code") @db.VarChar(100)
+  ratingScore    Float?                 @map("rating_score")
+  ratingScaleMin Float?                 @map("rating_scale_min")
+  ratingScaleMax Float?                 @map("rating_scale_max")
   qualityFlags   Json?                  @map("quality_flags")
   analysis       FeedbackAnalysis?
   aspectMentions FeedbackAspectMention[]
@@ -72,6 +89,9 @@ model FeedbackRecord {
   updatedAt      DateTime               @updatedAt @map("updated_at")
   @@unique([batchId, feedbackId])
   @@index([questionId])
+  @@index([respondentId])
+  @@index([responseStage, formId])
+  @@index([relatedFindingCode])
   @@map("feedback_records")
 }
 
@@ -87,12 +107,31 @@ model FeedbackAnalysis {
   schemaVersion    String?                @map("schema_version") @db.VarChar(20)
   processingMs     Int?                   @map("processing_ms")
   qualityFlags     Json?                  @map("quality_flags")
+  diagnosticFindings Json?                 @map("diagnostic_findings")
+  findingRelationship Json?                @map("finding_relationship")
   errorMessage     String?                @map("error_message") @db.Text
   aspectMentions   FeedbackAspectMention[]
+  relationshipReviews FindingRelationshipReview[]
   createdAt        DateTime               @default(now()) @map("created_at")
   updatedAt        DateTime               @updatedAt @map("updated_at")
   @@index([status])
   @@map("feedback_analyses")
+}
+
+model FindingRelationshipReview {
+  id                 Int              @id @default(autoincrement())
+  feedbackAnalysisId Int              @map("feedback_analysis_id")
+  analysis           FeedbackAnalysis @relation(fields: [feedbackAnalysisId], references: [id], onDelete: Cascade)
+  reviewerId         Int?             @map("reviewer_id")
+  reviewer           User?            @relation(fields: [reviewerId], references: [id], onDelete: SetNull)
+  action             String           @db.VarChar(20)
+  previousType       String           @map("previous_type") @db.VarChar(30)
+  newType            String           @map("new_type") @db.VarChar(30)
+  note               String?          @db.Text
+  createdAt          DateTime         @default(now()) @map("created_at")
+  @@index([feedbackAnalysisId, createdAt], map: "finding_relationship_reviews_feedback_analysis_id_created_at_id")
+  @@index([reviewerId])
+  @@map("finding_relationship_reviews")
 }
 
 model FeedbackAspectMention {

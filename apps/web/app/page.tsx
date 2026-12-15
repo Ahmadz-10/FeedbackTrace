@@ -3,21 +3,41 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { api, getToken, setToken } from '@/lib/api';
 import { formatTranslation, translate, translateToken, type Language, type TranslationKey } from '@/lib/i18n';
-import { BatchTable, FindingTable, Pagination, Panel, Stat } from '@/components/task-a-workspace';
+import { BatchTable, FindingTable, Pagination, Panel, Stat } from '@/components/student-feedback-intelligence-workspace';
+import { FormBuilderWorkspace } from '@/components/form-builder-workspace';
 
 type User = { id: number; name: string; email: string; role: string };
 type PageResponse<T> = { items: T[]; page: number; pageSize: number; total: number; totalPages: number };
 type WorkspaceStats = { batches: number; feedbackRecords: number; findings: number; pendingReview: number; activeBatches: number };
-type Batch = { id: number; batchCode: string; title: string | null; status: string; stats?: { totalFeedbacks?: number; processedFeedbacks?: number; analyzedFeedbacks?: number; skippedFeedbacks?: number; failedFeedbacks?: number; progressPercent?: number } | null; errorMessage?: string | null; _count: { records: number; findings: number } };
+type Batch = { id: number; batchCode: string; title: string | null; status: string; surveyPeriod?: string | null; serviceDomain?: string | null; taxonomyVersion?: string; stats?: { totalFeedbacks?: number; processedFeedbacks?: number; analyzedFeedbacks?: number; skippedFeedbacks?: number; failedFeedbacks?: number; progressPercent?: number } | null; errorMessage?: string | null; _count: { records: number; findings: number } };
 type Evidence = { quote: string; startChar: number | null; endChar: number | null; status: string };
 type Mention = {
   aspectCode: string; proposedAspectLabel: string | null; sentiment: string;
   reasonCategory: string; reasonType: string; reasonDescription: string | null; evidence: Evidence[];
 };
+type DiagnosticValue = { status: 'stated' | 'not_stated'; value?: string; evidenceQuote?: string; reviewRequired?: boolean };
+type DiagnosticFindings = Partial<Record<'condition' | 'frequency' | 'impact' | 'reason' | 'resolution_status', DiagnosticValue>>;
+type FindingRelationship = {
+  type: 'confirmed' | 'expanded' | 'contradicted' | 'resolved' | 'not_confirmed' | 'new';
+  explanation: string; evidenceQuote: string | null; reviewRequired: boolean;
+  reviewStatus?: 'accepted' | 'reclassified' | 'rejected'; reviewNote?: string | null;
+};
+type RelationshipReview = {
+  id: number; action: string; previousType: string; newType: string; note: string | null;
+  createdAt: string; reviewer: { id: number; name: string } | null;
+};
 type FeedbackRecord = {
-  id: number; feedbackId: string; feedbackIdGenerated: boolean; questionId: string | null; commentText: string;
-  submittedAt: string | null; qualityFlags: string[] | null;
-  analysis: { status: string; qualityFlags: string[] | null; modelId: string | null; errorMessage: string | null; aspectMentions: Mention[] } | null;
+  id: number; feedbackId: string; feedbackIdGenerated: boolean; questionId: string | null;
+  questionText?: string | null; diagnosticDimension?: string | null; respondentId?: string | null;
+  respondentGroups?: string[] | null; groupEligibleCounts?: Record<string, number> | null; commentText: string;
+  submittedAt: string | null; responseStage: string | null; formId: string | null; respondentGroup: string | null;
+  ratingScore: number | null; ratingScaleMin: number | null; ratingScaleMax: number | null; relatedFindingCode: string | null; qualityFlags: string[] | null;
+  analysis: {
+    status: string; qualityFlags: string[] | null; modelId: string | null; errorMessage: string | null;
+    diagnosticFindings?: DiagnosticFindings | null; findingRelationship?: FindingRelationship | null;
+    relationshipReviews?: RelationshipReview[];
+    aspectMentions: Mention[];
+  } | null;
 };
 type BatchDetails = Batch & { records: FeedbackRecord[]; findings: Finding[] };
 type Finding = {
@@ -25,10 +45,120 @@ type Finding = {
   findingType: string; reviewStatus: string; uniqueFeedbackCount: number; mentionCount: number;
   sentimentDistribution: Record<string, number>; minorityViews: Array<{ feedback_id?: string; sentiment?: string; summary?: string }>;
 };
+type ProblemIdentification = {
+  totalApprovedFindings: number;
+  followUpCriteriaCount: number;
+  items: Array<{
+    findingId: string;
+    issueTitle: string;
+    issueSummary: string;
+    aspectCode: string;
+    findingType: string;
+    status: string;
+    targetCriteria: {
+      findingIds: string[];
+      aspectCodes: string[];
+      targetGroups: string[];
+      rationale: string;
+      eligibilityDescription: string;
+    } | null;
+    sourceFeedbackIds: string[];
+    supportingEvidenceIds: number[];
+    respondentGroupCounts: Record<string, number>;
+  }>;
+  note: string;
+};
+
+type FollowUpAssessment = {
+  totalFollowUpResponses: number;
+  linkedAssessmentCount: number;
+  linkedAssessments: Array<{
+    initialFinding: { findingCode: string; issueTitle: string; issueSummary: string; aspectCode: string; findingType: string };
+    followUpResponseCount: number;
+    formCounts: Record<string, number>;
+    respondentGroupCounts: Record<string, {
+      total: number; uniqueRespondents: number | null; responsesWithoutRespondentId: number; sentimentDistribution: Record<string, number>; unclassified: number;
+      noResponses: boolean; sampleSizeWarning: boolean; sampleSizeUnavailable: boolean; eligibleCount: number | null;
+      eligibilityCountConflict: boolean; responsesWithoutEligibleCount: number;
+      responseCoverageUnavailable: boolean; responseCoveragePercent: number | null;
+      diagnosticDimensions: Record<string, { stated: number; notStated: number; values: Record<string, number> }>;
+    }>;
+    sentimentDistribution: Record<string, number>;
+    unclassifiedResponseCount: number;
+    observedFollowUpSignal: string;
+    diagnosticSummary: Record<string, { statedCount: number; notStatedCount: number; values: Record<string, number> }>;
+    relationshipDistribution: Record<string, number>;
+    relationshipReviewRequiredCount: number;
+    relationshipReviewedCount: number;
+    sourceFeedbackIds: string[];
+    supportingEvidenceIds: number[];
+    additionalAspects: Array<{ aspectCode: string; uniqueFeedbackCount: number; sentimentDistribution: Record<string, number> }>;
+    interpretation: string;
+  }>;
+  unlinkedFollowUp: { count: number; feedbackIds: string[] };
+  unresolvedLinks: { count: number; references: string[]; feedbackIds: string[] };
+};
+
+type IntegratedAssessment = {
+  initialBatch: { id: number; batchCode: string; title: string | null };
+  followUpBatch: { id: number; batchCode: string; title: string | null };
+  approvedInitialFindingCount: number;
+  proposedFollowUpCriteriaCount: number;
+  findingsWithCriteriaButNoLinkedResponses: string[];
+  totalFollowUpResponses: number;
+  responsesLinkedToSelectedInitialBatch: number;
+  responsesLinkedToOtherInitialFindings: number;
+  unlinkedFollowUpResponses: number;
+  unresolvedFindingReferences: number;
+  followUpLinkCoveragePercent: number | null;
+  comparedInitialFindings: Array<{
+    initialFinding: { findingCode: string; aspectCode: string };
+    followUpResponseCount: number;
+    additionalAspects: Array<{ aspectCode: string; uniqueFeedbackCount: number }>;
+    initialContext: {
+      issueTitle: string | null; issueSummary: string | null; aspectCode: string;
+      findingType: string | null; sourceFeedbackIds: string[]; supportingEvidenceIds: number[];
+      respondentGroupCounts: Record<string, number>; minorityViews: unknown[]; ratingContext: unknown;
+      targetCriteria: { targetGroups: string[]; rationale: string; eligibilityDescription: string } | null;
+    };
+    evidenceTraceability: {
+      initialFeedbackIds: string[]; initialEvidenceIds: number[];
+      followUpFeedbackIds: string[]; followUpEvidenceIds: number[];
+    };
+    diagnosticSummary?: Record<string, { statedCount: number; notStatedCount: number; values: Record<string, number> }>;
+    relationshipDistribution?: Record<string, number>;
+    relationshipReviewRequiredCount?: number;
+    relationshipReviewedCount?: number;
+    respondentGroupCounts?: FollowUpAssessment['linkedAssessments'][number]['respondentGroupCounts'];
+    [key: string]: unknown;
+  }>;
+  newlyObservedAspectCodes: string[];
+  synthesis: {
+    relationshipDistribution: Record<string, number>;
+    relationshipReviewRequiredCount: number;
+    relationshipReviewedCount: number;
+    groupsWithResponseCoverage: number;
+    smallSampleGroupCount: number;
+    note: string;
+  };
+  notes: string[];
+};
+
 type FindingDetails = Finding & {
   feedbackLinks: Array<{ feedbackRecord: FeedbackRecord }>;
   reviews: Array<{ action: string; note: string | null; createdAt: string; reviewer: { name: string } | null }>;
 };
+
+function formLabel(formId: string | null, language: Language) {
+  const labels: Record<string, [string, string]> = {
+    'FORM-1': ['Initial survey (Form 1)', 'Survei awal (Form 1)'],
+    'FORM-2A': ['Follow-up survey (Form 2A)', 'Survei lanjutan (Form 2A)'],
+    'FORM-2B': ['Follow-up survey (Form 2B)', 'Survei lanjutan (Form 2B)'],
+    'FORM-2C': ['Follow-up survey (Form 2C)', 'Survei lanjutan (Form 2C)'],
+  };
+  if (!formId) return language === 'id' ? 'Tidak dicantumkan' : 'Not supplied';
+  return labels[formId]?.[language === 'id' ? 1 : 0] ?? formId;
+}
 
 function LanguageSwitcher({ language, onChange }: { language: Language; onChange: (language: Language) => void }) {
   return <label className="language-switcher">
@@ -55,7 +185,7 @@ export default function HomePage() {
   const [user, setUser] = useState<User | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [page, setPage] = useState<'overview' | 'batches' | 'batch-detail' | 'findings' | 'service-priorities' | 'documents' | 'recommendations'>('overview');
+  const [page, setPage] = useState<'overview' | 'forms' | 'batches' | 'batch-detail' | 'findings'>('overview');
   const [batches, setBatches] = useState<Batch[]>([]);
   const [findings, setFindings] = useState<Finding[]>([]);
   const [overviewStats, setOverviewStats] = useState<WorkspaceStats>({ batches: 0, feedbackRecords: 0, findings: 0, pendingReview: 0, activeBatches: 0 });
@@ -72,11 +202,19 @@ export default function HomePage() {
   const [findingTotal, setFindingTotal] = useState(0);
   const [selectedBatch, setSelectedBatch] = useState<BatchDetails | null>(null);
   const [selectedFinding, setSelectedFinding] = useState<FindingDetails | null>(null);
+  const [selectedFollowUpAssessment, setSelectedFollowUpAssessment] = useState<FollowUpAssessment | null>(null);
+  const [selectedProblemIdentification, setSelectedProblemIdentification] = useState<ProblemIdentification | null>(null);
+  const [selectedIntegratedAssessment, setSelectedIntegratedAssessment] = useState<IntegratedAssessment | null>(null);
+  const [integratedFollowUpBatchId, setIntegratedFollowUpBatchId] = useState('');
   const [editTitle, setEditTitle] = useState('');
   const [editSummary, setEditSummary] = useState('');
   const [editNote, setEditNote] = useState('');
+  const [relationshipReviewBusyId, setRelationshipReviewBusyId] = useState<number | null>(null);
+  const [relationshipTypeOverride, setRelationshipTypeOverride] = useState<FindingRelationship['type']>('not_confirmed');
   const [csv, setCsv] = useState<File | null>(null);
   const [batchTitle, setBatchTitle] = useState('');
+  const [surveyPeriod, setSurveyPeriod] = useState('');
+  const [serviceDomain, setServiceDomain] = useState('');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -99,9 +237,9 @@ export default function HomePage() {
     if (findingStatus) findingParams.set('reviewStatus', findingStatus);
     if (findingAspect.trim()) findingParams.set('aspectCode', findingAspect.trim());
     const [batchResult, findingResult, summary] = await Promise.all([
-      api<PageResponse<Batch>>('/api/v1/task-a/batches?' + batchParams.toString()),
-      api<PageResponse<Finding>>('/api/v1/task-a/findings?' + findingParams.toString()),
-      api<WorkspaceStats>('/api/v1/task-a/overview'),
+      api<PageResponse<Batch>>('/api/v1/feedback-intelligence/batches?' + batchParams.toString()),
+      api<PageResponse<Finding>>('/api/v1/feedback-intelligence/findings?' + findingParams.toString()),
+      api<WorkspaceStats>('/api/v1/feedback-intelligence/overview'),
     ]);
     setBatches(batchResult.items);
     setBatchPage(batchResult.page);
@@ -142,7 +280,7 @@ export default function HomePage() {
       try {
         await loadWorkspace();
         if (selectedBatch && ['queueing', 'pending', 'processing'].includes(selectedBatch.status)) {
-          const detail = await api<BatchDetails>('/api/v1/task-a/batches/' + selectedBatch.id + '/results');
+          const detail = await api<BatchDetails>('/api/v1/feedback-intelligence/batches/' + selectedBatch.id + '/results');
           setSelectedBatch(detail);
         }
       } catch {
@@ -154,6 +292,15 @@ export default function HomePage() {
   }, [token, user, hasActiveBatches, selectedBatch?.id, selectedBatch?.status]);
 
   const stats = overviewStats;
+  const selectedRatingSummary = selectedBatch?.records.reduce((summary, record) => {
+    if (record.ratingScore === null || record.ratingScore === undefined) return summary;
+    const minimum = record.ratingScaleMin ?? 1;
+    const maximum = record.ratingScaleMax ?? 5;
+    if (!Number.isFinite(record.ratingScore) || maximum <= minimum) return summary;
+    summary.count += 1;
+    summary.normalizedTotal += ((record.ratingScore - minimum) / (maximum - minimum)) * 100;
+    return summary;
+  }, { count: 0, normalizedTotal: 0 }) ?? { count: 0, normalizedTotal: 0 };
 
   async function login(event: FormEvent) {
     event.preventDefault();
@@ -173,14 +320,22 @@ export default function HomePage() {
 
   function logout() {
     setToken(null); setTokenState(null); setUser(null);
-    setBatches([]); setFindings([]); setOverviewStats({ batches: 0, feedbackRecords: 0, findings: 0, pendingReview: 0, activeBatches: 0 }); setSelectedBatch(null); setSelectedFinding(null);
+    setBatches([]); setFindings([]); setOverviewStats({ batches: 0, feedbackRecords: 0, findings: 0, pendingReview: 0, activeBatches: 0 }); setSelectedBatch(null); setSelectedFinding(null); setSelectedFollowUpAssessment(null); setSelectedProblemIdentification(null); setSelectedIntegratedAssessment(null); setIntegratedFollowUpBatchId('');
   }
 
   async function openBatch(batch: Batch) {
     setLoading(true); setError(''); setMessage('');
     try {
-      const detail = await api<BatchDetails>('/api/v1/task-a/batches/' + batch.id + '/results');
+      const [detail, followUpAssessment, problemIdentification] = await Promise.all([
+        api<BatchDetails>('/api/v1/feedback-intelligence/batches/' + batch.id + '/results'),
+        api<FollowUpAssessment>('/api/v1/feedback-intelligence/batches/' + batch.id + '/follow-up-assessment'),
+        api<ProblemIdentification>('/api/v1/feedback-intelligence/batches/' + batch.id + '/problem-identification'),
+      ]);
       setSelectedBatch(detail);
+      setSelectedFollowUpAssessment(followUpAssessment);
+      setSelectedProblemIdentification(problemIdentification);
+      setSelectedIntegratedAssessment(null);
+      setIntegratedFollowUpBatchId('');
       setPage('batch-detail');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('unableToLoadBatch'));
@@ -190,7 +345,7 @@ export default function HomePage() {
   async function openFinding(finding: Finding) {
     setSelectedFinding(null); setLoading(true); setError(''); setMessage('');
     try {
-      const detail = await api<FindingDetails>('/api/v1/task-a/findings/' + encodeURIComponent(finding.findingCode));
+      const detail = await api<FindingDetails>('/api/v1/feedback-intelligence/findings/' + encodeURIComponent(finding.findingCode));
       setSelectedFinding(detail);
       setEditTitle(detail.issueTitle);
       setEditSummary(detail.issueSummary);
@@ -198,6 +353,22 @@ export default function HomePage() {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('unableToLoadFinding'));
     } finally { setLoading(false); }
+  }
+
+  async function runIntegratedAssessment() {
+    if (!selectedBatch || !integratedFollowUpBatchId) return;
+    setLoading(true); setError(''); setMessage('');
+    try {
+      const result = await api<IntegratedAssessment>(
+        '/api/v1/feedback-intelligence/batches/' + selectedBatch.id
+          + '/integrated-assessment/' + encodeURIComponent(integratedFollowUpBatchId),
+      );
+      setSelectedIntegratedAssessment(result);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : tb('Unable to load integrated assessment.', 'Tidak dapat memuat penilaian terintegrasi.'));
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function importBatch(event: FormEvent) {
@@ -208,13 +379,15 @@ export default function HomePage() {
     try {
       const form = new FormData();
       form.set('file', csv);
-      if (batchTitle) form.set('title', batchTitle);
+      if (batchTitle.trim()) form.set('title', batchTitle.trim());
+      if (surveyPeriod.trim()) form.set('surveyPeriod', surveyPeriod.trim());
+      if (serviceDomain.trim()) form.set('serviceDomain', serviceDomain.trim());
       form.set('source', 'csv_import');
-      const result = await api<{ batchCode: string; feedbackCount: number; status: string; queueError?: string }>('/api/v1/task-a/batches', { method: 'POST', body: form });
+      const result = await api<{ batchCode: string; feedbackCount: number; status: string; queueError?: string }>('/api/v1/feedback-intelligence/batches', { method: 'POST', body: form });
       setMessage(result.status === 'failed'
         ? formatTranslation(t('importedQueueError'), { count: result.feedbackCount, code: result.batchCode, error: result.queueError ?? '' })
         : formatTranslation(t('importedQueued'), { count: result.feedbackCount, code: result.batchCode }));
-      setCsv(null); setBatchTitle('');
+      setCsv(null); setBatchTitle(''); setSurveyPeriod(''); setServiceDomain('');
       await loadWorkspace({ batchPage: 1 });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('csvImportFailed'));
@@ -228,7 +401,7 @@ export default function HomePage() {
       const body = action === 'edit'
         ? { action, issueTitle: editTitle, issueSummary: editSummary, note: editNote }
         : { action, note: editNote || 'Reviewed in FeedbackTrace Node.js workspace.' };
-      await api('/api/v1/task-a/findings/' + encodeURIComponent(selectedFinding.findingCode) + '/review', {
+      await api('/api/v1/feedback-intelligence/findings/' + encodeURIComponent(selectedFinding.findingCode) + '/review', {
         method: 'POST', body: JSON.stringify(body),
       });
       setMessage(formatTranslation(t('findingUpdated'), {
@@ -242,16 +415,66 @@ export default function HomePage() {
     } finally { setLoading(false); }
   }
 
+  async function reviewFollowUpRelationship(
+    feedbackRecordId: number,
+    action: 'accept' | 'reclassify' | 'reject',
+  ) {
+    if (!selectedBatch) return;
+    setRelationshipReviewBusyId(feedbackRecordId); setError(''); setMessage('');
+    try {
+      const body = action === 'reclassify'
+        ? { action, relationshipType: relationshipTypeOverride, note: 'Reviewed and reclassified by staff.' }
+        : { action, note: 'Reviewed by staff in FeedbackTrace.' };
+      await api('/api/v1/feedback-intelligence/feedback-records/' + feedbackRecordId + '/relationship-review', {
+        method: 'POST', body: JSON.stringify(body),
+      });
+      const detail = await api<BatchDetails>('/api/v1/feedback-intelligence/batches/' + selectedBatch.id + '/results');
+      setSelectedBatch(detail);
+      const assessment = await api<FollowUpAssessment>('/api/v1/feedback-intelligence/batches/' + selectedBatch.id + '/follow-up-assessment');
+      setSelectedFollowUpAssessment(assessment);
+      setMessage(tb('Follow-up relationship review saved.', 'Peninjauan hubungan temuan berhasil disimpan.'));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : tb('Unable to save relationship review.', 'Tidak dapat menyimpan peninjauan hubungan temuan.'));
+    } finally { setRelationshipReviewBusyId(null); }
+  }
+
   async function retryBatch(batchId: number) {
     setLoading(true); setError(''); setMessage('');
     try {
-      const result = await api<{ jobId: string; alreadyQueued?: boolean }>('/api/v1/task-a/batches/' + batchId + '/analyze', { method: 'POST' });
+      const result = await api<{ jobId: string; alreadyQueued?: boolean }>('/api/v1/feedback-intelligence/batches/' + batchId + '/analyze', { method: 'POST' });
       setMessage(result.alreadyQueued ? t('analysisAlreadyQueued') : t('analysisRequeued'));
       await loadWorkspace();
-      const detail = await api<BatchDetails>('/api/v1/task-a/batches/' + batchId + '/results');
+      const detail = await api<BatchDetails>('/api/v1/feedback-intelligence/batches/' + batchId + '/results');
       setSelectedBatch(detail);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('retryQueueFailed'));
+    } finally { setLoading(false); }
+  }
+
+  async function deleteBatch(batch: Batch) {
+    const confirmed = window.confirm(
+      formatTranslation(t('deleteConfirm'), { code: batch.batchCode }),
+    );
+    if (!confirmed) return;
+
+    setLoading(true); setError(''); setMessage('');
+    try {
+      const result = await api<{ deletedRecords: number; deletedFindings: number }>(
+        '/api/v1/feedback-intelligence/batches/' + batch.id,
+        { method: 'DELETE' },
+      );
+      if (selectedBatch?.id === batch.id) {
+        setSelectedBatch(null);
+        setPage('batches');
+      }
+      setMessage(formatTranslation(t('deletedBatch'), {
+        code: batch.batchCode,
+        records: result.deletedRecords,
+        findings: result.deletedFindings,
+      }));
+      await loadWorkspace({ batchPage: 1 });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('deleteFailed'));
     } finally { setLoading(false); }
   }
 
@@ -282,11 +505,9 @@ export default function HomePage() {
   }
 
   const pageTitle = page === 'overview' ? 'Dashboard Overview'
+    : page === 'forms' ? 'Adaptive Forms'
     : page === 'batches' ? 'Feedback Batches'
     : page === 'findings' ? 'Findings & Evidence'
-    : page === 'service-priorities' ? 'Service Priorities'
-    : page === 'documents' ? 'University Documents'
-    : page === 'recommendations' ? 'Recommendations'
     : 'Batch Details';
 
   const sentimentTotals = findings.reduce((totals, finding) => {
@@ -318,18 +539,13 @@ export default function HomePage() {
         <span><b>Feedback<span>Trace</span></b><small>{t('brandTagline')}</small></span>
       </a>
       <p className="nav-label">{t('mainMenu')}</p>
-      {(['overview', 'batches', 'findings'] as const).map((item) =>
+      {(['overview', 'forms', 'batches', 'findings'] as const).map((item) =>
         <button key={item} className={'nav-item ' + (page === item || (item === 'batches' && page === 'batch-detail') ? 'active' : '')}
           onClick={() => { setPage(item); setSelectedFinding(null); setSelectedBatch(null); }}>
-          {({ overview: 'Dashboard Overview', batches: 'Feedback Batches', findings: 'Findings & Evidence' } as const)[item]}
+          {item === 'forms' ? t('adaptiveForms') :
+            ({ overview: 'Dashboard Overview', batches: 'Feedback Batches', findings: 'Findings & Evidence' } as const)[item]}
         </button>)}
-      {(['service-priorities', 'documents', 'recommendations'] as const).map((item) =>
-        <button key={item} className={'nav-item ' + (page === item ? 'active' : '')}
-          onClick={() => { setPage(item); setSelectedFinding(null); setSelectedBatch(null); }}>
-          {item === 'service-priorities' ? tb('Service Priorities', 'Prioritas Layanan')
-            : item === 'documents' ? tb('University Documents', 'Dokumen Universitas')
-            : tb('Recommendations', 'Rekomendasi')}
-        </button>)}
+
       <div className="sidebar-note"><span className="sidebar-note-dot" /><div><b>FeedbackTrace AI</b><small>{t('evidenceLedImprovement')}</small></div></div>
       <div className="sidebar-bottom"><div><b>{user.name}</b><small>{translateToken(user.role, language)}</small></div><button className="quiet" onClick={logout}>{t('signOut')}</button></div>
     </aside>
@@ -388,17 +604,17 @@ export default function HomePage() {
             <button className="workflow-card" onClick={() => setPage('batches')}>
               <span className="workflow-number">01</span><span className="workflow-icon speech-icon">•••</span>
               <b>{t('analyzeFeedback')}</b><p>{language === 'id' ? 'AI mengidentifikasi aspek layanan, sentimen, dan alasan di balik masukan mahasiswa.' : 'AI identifies service aspects, sentiment, and the reasons behind student feedback.'}</p>
-              <span className="workflow-task task-a">{t('taskAStudentIntelligence')}</span>
+              <span className="workflow-task student-feedback-intelligence">{t('studentFeedbackIntelligenceName')}</span>
             </button>
-            <button className="workflow-card" onClick={() => setPage('service-priorities')}>
+            <button className="workflow-card" onClick={() => setPage('findings')}>
               <span className="workflow-number">02</span><span className="workflow-icon chart-icon">↗</span>
               <b>{t('prioritizeServiceIssues')}</b><p>{t('prioritizeDescription')}</p>
-              <span className="workflow-task task-b">{t('taskBServicePrioritization')}</span>
+              <span className="workflow-task student-2-problem-identification">{t('student2ProblemIdentification')}</span>
             </button>
-            <button className="workflow-card" onClick={() => setPage('recommendations')}>
+            <button className="workflow-card" onClick={() => setPage('forms')}>
               <span className="workflow-number">03</span><span className="workflow-icon idea-icon">✦</span>
               <b>{t('developRecommendations')}</b><p>{t('recommendationsDescription')}</p>
-              <span className="workflow-task task-b">{t('taskBDecisionIntelligence')}</span>
+              <span className="workflow-task student-1-adaptive-form-generation">{t('student1AdaptiveFormGeneration')}</span>
             </button>
           </div>
 
@@ -410,16 +626,19 @@ export default function HomePage() {
             <div><b>{t('supportBetterDecisions')}</b><span>{t('clearImprovementDirection')}</span></div>
           </section>
 
-          <Panel title={t('latestFeedbackBatches')}><BatchTable batches={batches.slice(0, 6)} onSelect={openBatch} /></Panel>
+          <Panel title={t('latestFeedbackBatches')}><BatchTable batches={batches.slice(0, 6)} onSelect={openBatch} onDelete={deleteBatch} language={language} /></Panel>
           <Panel title={t('recentFindings')}><FindingTable findings={findings.slice(0, 6)} onSelect={openFinding} language={language} /></Panel>
         </>}
         {page === 'batches' && <>
-          <div className="page-heading"><div><p className="eyebrow">{t('taskAInputProcessing')}</p><h1>{t('feedbackBatches')}</h1><p className="muted">{t('uploadQueueDescription')}</p></div></div>
+          <div className="page-heading"><div><p className="eyebrow">{t('studentFeedbackIntelligenceInputProcessing')}</p><h1>{t('feedbackBatches')}</h1><p className="muted">{t('uploadQueueDescription')}</p></div></div>
           <Panel title={t('importFeedbackCsv')}>
             <form className="import-form" onSubmit={importBatch}>
               <label>{t('batchTitle')}<input value={batchTitle} onChange={(e) => setBatchTitle(e.target.value)} placeholder={t('batchTitlePlaceholder')} /></label>
+              <label>{tb('Survey period', 'Periode survei')}<input value={surveyPeriod} onChange={(e) => setSurveyPeriod(e.target.value)} placeholder={tb('e.g. 2026/2027 Odd Semester', 'Contoh: 2026/2027 Ganjil')} maxLength={50} /></label>
+              <label>{tb('Service domain', 'Domain layanan')}<input value={serviceDomain} onChange={(e) => setServiceDomain(e.target.value)} placeholder={tb('e.g. Layanan Unit', 'Contoh: Layanan Unit')} maxLength={120} /></label>
               <label>{t('csvFile')}<input type="file" accept=".csv,text/csv" onChange={(e) => setCsv(e.target.files?.[0] ?? null)} required /></label>
-              <p className="muted">{t('csvRequiredNote')}</p>
+              <p className="muted">{t('csvRequiredNote')} {tb('Optional CSV columns: rating_score, rating_scale_min, rating_scale_max, response_stage, form_id, respondent_group, related_finding_code. response_stage identifies initial/follow-up; form_id identifies Form 1 or Form 2A/2B/2C; respondent_group identifies the response group. For follow-up responses, related_finding_code can link the response to an approved initial finding.', 'Kolom CSV opsional: rating_score, rating_scale_min, rating_scale_max, response_stage, form_id, respondent_group, related_finding_code. response_stage menandai survei awal/lanjutan; form_id menunjukkan Form 1 atau Form 2A/2B/2C; respondent_group menunjukkan kelompok responden. Untuk respons lanjutan, related_finding_code dapat menghubungkan respons dengan temuan awal yang telah disetujui.')}</p>
+              <p className="muted">{tb('Survey period and service domain are optional batch-level context. Rating descriptions depend on the scale labels used in the original questionnaire.', 'Periode survei dan domain layanan merupakan informasi tambahan untuk satu batch. Arti rating mengikuti keterangan skala pada kuesioner asli.')}</p>
               <button className="primary" disabled={loading || !csv}>{loading ? t('importing') : t('importAndQueue')}</button>
             </form>
           </Panel>
@@ -429,15 +648,16 @@ export default function HomePage() {
               <label>{t('status')}<select value={batchStatus} onChange={(e) => setBatchStatus(e.target.value)}><option value="">{t('allStatuses')}</option><option value="queueing">{t('queueing')}</option><option value="pending">{t('pending')}</option><option value="processing">{t('processing')}</option><option value="completed">{t('completed')}</option><option value="partially_completed">{t('partial')}</option><option value="failed">{t('failed')}</option></select></label>
               <button className="primary" disabled={loading} onClick={() => void loadWorkspace({ batchPage: 1 })}>{t('applyFilters')}</button>
             </div>
-            <BatchTable batches={batches} onSelect={openBatch} />
+            <BatchTable batches={batches} onSelect={openBatch} onDelete={deleteBatch} language={language} />
             <Pagination page={batchPage} totalPages={batchTotalPages} total={batchTotal} onChange={(next) => void loadWorkspace({ batchPage: next })} language={language} />
           </Panel>
         </>}
         {page === 'batch-detail' && selectedBatch && <>
           <div className="page-heading">
-            <div><p className="eyebrow">TASK A · {selectedBatch.batchCode}</p><h1>{selectedBatch.title || selectedBatch.batchCode}</h1><p className="muted">{t('batchStatus')}: {translateToken(selectedBatch.status, language)}</p></div>
+            <div><p className="eyebrow">STUDENT 2 · {selectedBatch.batchCode}</p><h1>{selectedBatch.title || selectedBatch.batchCode}</h1><p className="muted">{t('batchStatus')}: {translateToken(selectedBatch.status, language)}{selectedBatch.surveyPeriod ? ' · ' + selectedBatch.surveyPeriod : ''}{selectedBatch.serviceDomain ? ' · ' + selectedBatch.serviceDomain : ''}</p></div>
             <div className="actions">
               {['failed', 'partially_completed'].includes(selectedBatch.status) && <button className="primary" disabled={loading} onClick={() => retryBatch(selectedBatch.id)}>{t('retryAnalysis')}</button>}
+              {!['queueing', 'pending', 'processing'].includes(selectedBatch.status) && <button className="danger" disabled={loading} onClick={() => void deleteBatch(selectedBatch)}>{t('deleteBatch')}</button>}
               <button onClick={() => { setSelectedBatch(null); setPage('batches'); }}>{t('backToBatches')}</button>
             </div>
           </div>
@@ -452,10 +672,137 @@ export default function HomePage() {
             <Stat label={t('consolidatedFindings')} value={selectedBatch.findings.length} />
             <Stat label={t('analyzed')} value={selectedBatch.records.filter((record) => record.analysis?.status === 'analyzed').length} />
             <Stat label={t('failedOrSkipped')} value={selectedBatch.records.filter((record) => ['failed', 'skipped'].includes(record.analysis?.status ?? '')).length} />
+            <Stat label={tb('Rated responses', 'Respons dengan rating')} value={selectedRatingSummary.count} />
+            <Stat label={tb('Avg. normalized scale position (0–100)', 'Rata-rata posisi skala ternormalisasi (0–100)')} value={selectedRatingSummary.count ? Math.round(selectedRatingSummary.normalizedTotal / selectedRatingSummary.count) : 0} />
           </div>
+          {selectedRatingSummary.count > 0 && <p className="muted">{tb('The normalized average maps each declared rating range to 0–100 for display. It is not a satisfaction percentage. The meaning and direction of each score must be read from the original questionnaire labels.', 'Rata-rata ternormalisasi memetakan setiap rentang rating ke 0–100 untuk ditampilkan. Nilai ini bukan persentase kepuasan. Arti dan arah skor harus mengikuti label pada kuesioner asli.')}</p>}
+          {selectedBatch.records.some((record) => record.responseStage === 'initial' || record.formId === 'FORM-1') && batches.some((batch) => batch.id !== selectedBatch.id) && <Panel title={tb('Two-stage integrated assessment', 'Penilaian terintegrasi dua tahap')}>
+            <p className="muted">{tb('Choose a separately imported Form 2 batch to compare against this initial batch. Follow-up responses must reference an approved initial finding through related_finding_code.', 'Pilih batch Form 2 yang diimpor terpisah untuk dibandingkan dengan batch awal ini. Respons lanjutan harus merujuk temuan awal yang disetujui melalui related_finding_code.')}</p>
+            <div className="filter-row">
+              <label>{tb('Follow-up batch', 'Batch tindak lanjut')}
+                <select value={integratedFollowUpBatchId} onChange={(event) => setIntegratedFollowUpBatchId(event.target.value)}>
+                  <option value="">{tb('Select a batch', 'Pilih batch')}</option>
+                  {batches.filter((batch) => batch.id !== selectedBatch.id).map((batch) => <option value={String(batch.id)} key={batch.id}>{batch.batchCode} · {batch.title || batch._count.records + ' ' + t('records')}</option>)}
+                </select>
+              </label>
+              <button className="primary" disabled={loading || !integratedFollowUpBatchId} onClick={() => void runIntegratedAssessment()}>{tb('Compare two stages', 'Bandingkan dua tahap')}</button>
+            </div>
+            {selectedIntegratedAssessment && <div className="feedback-detail">
+              <div className="stat-grid">
+                <Stat label={tb('Approved initial findings', 'Temuan awal disetujui')} value={selectedIntegratedAssessment.approvedInitialFindingCount} />
+                <Stat label={tb('Follow-up responses', 'Respons lanjutan')} value={selectedIntegratedAssessment.totalFollowUpResponses} />
+                <Stat label={tb('Linked to this initial batch', 'Terhubung ke batch awal ini')} value={selectedIntegratedAssessment.responsesLinkedToSelectedInitialBatch} />
+                {selectedIntegratedAssessment.followUpLinkCoveragePercent !== null && <Stat label={tb('Link coverage (%)', 'Cakupan tautan (%)')} value={selectedIntegratedAssessment.followUpLinkCoveragePercent} />}
+              </div>
+              {selectedIntegratedAssessment.followUpLinkCoveragePercent === null && <p className="muted">{tb('Link coverage is unavailable because this follow-up batch has no responses.', 'Cakupan tautan belum dapat dihitung karena batch tindak lanjut belum memiliki respons.')}</p>}
+              <p className="muted">{tb('Follow-up responses linked to other initial findings', 'Respons yang tertaut ke temuan awal lain')}: {selectedIntegratedAssessment.responsesLinkedToOtherInitialFindings} · {tb('Unlinked', 'Belum tertaut')}: {selectedIntegratedAssessment.unlinkedFollowUpResponses} · {tb('Unresolved references', 'Referensi tidak ditemukan')}: {selectedIntegratedAssessment.unresolvedFindingReferences}</p>
+              {selectedIntegratedAssessment.findingsWithCriteriaButNoLinkedResponses.length > 0 && <p className="muted">{tb('Approved findings with proposed criteria but no linked follow-up responses', 'Temuan dengan kriteria tindak lanjut tetapi belum memiliki respons tertaut')}: {selectedIntegratedAssessment.findingsWithCriteriaButNoLinkedResponses.join(', ')}</p>}
+              <p className="muted">{tb('Integrated relationship classifications', 'Klasifikasi hubungan terintegrasi')}: {Object.entries(selectedIntegratedAssessment.synthesis.relationshipDistribution).map(([label, count]) => `${translateToken(label, language)} ${count}`).join(' · ') || '—'} · {tb('Awaiting staff review', 'Menunggu tinjauan staf')}: {selectedIntegratedAssessment.synthesis.relationshipReviewRequiredCount} · {tb('Reviewed', 'Telah ditinjau')}: {selectedIntegratedAssessment.synthesis.relationshipReviewedCount}</p>
+              <p className="muted">{tb('Groups with valid response coverage', 'Kelompok dengan cakupan respons valid')}: {selectedIntegratedAssessment.synthesis.groupsWithResponseCoverage} · {tb('Small-sample group warnings', 'Peringatan sampel kecil')}: {selectedIntegratedAssessment.synthesis.smallSampleGroupCount}</p>
+              <small className="muted">{selectedIntegratedAssessment.synthesis.note}</small>
+              {selectedIntegratedAssessment.comparedInitialFindings.map((item) => <article className="feedback-detail" key={item.initialFinding.findingCode}>
+                <div className="evidence-heading"><b>{item.initialFinding.findingCode} · {item.initialContext.issueTitle || item.initialFinding.aspectCode}</b><span>{item.followUpResponseCount} {tb('responses', 'respons')}</span></div>
+                <p className="muted">{item.initialContext.issueSummary || ''}</p>
+                <p className="muted">{tb('Initial stage', 'Tahap awal')}: {item.evidenceTraceability.initialFeedbackIds.length} {tb('source comments', 'komentar sumber')} · {item.evidenceTraceability.initialEvidenceIds.length} {tb('evidence records', 'bukti')} · {tb('Follow-up stage', 'Tahap lanjutan')}: {item.evidenceTraceability.followUpFeedbackIds.length} {tb('source comments', 'komentar sumber')} · {item.evidenceTraceability.followUpEvidenceIds.length} {tb('evidence records', 'bukti')}</p>
+                <p className="muted">{tb('Initial respondent groups', 'Kelompok responden awal')}: {Object.entries(item.initialContext.respondentGroupCounts).map(([group, count]) => `${translateToken(group, language)}: ${count}`).join(' · ') || '—'}</p>
+                {item.initialContext.targetCriteria && <p className="muted">{tb('Follow-up target groups', 'Kelompok sasaran tindak lanjut')}: {item.initialContext.targetCriteria.targetGroups.map((group) => translateToken(group, language)).join(', ')}</p>}
+                {item.initialContext.minorityViews.length > 0 && <p className="muted">{tb('Minority views retained', 'Pandangan minoritas dipertahankan')}: {item.initialContext.minorityViews.length}</p>}
+                <p className="muted">{tb('Diagnostic summary', 'Ringkasan diagnosis')}: {Object.entries(item.diagnosticSummary || {}).map(([dimension, value]) => `${translateToken(dimension, language)} ${value.statedCount}/${value.statedCount + value.notStatedCount}`).join(' · ') || '—'}</p>
+                {item.additionalAspects.length > 0 && <p className="muted">{tb('Additional aspects', 'Aspek tambahan')}: {item.additionalAspects.map((aspect) => `${translateToken(aspect.aspectCode, language)} (${aspect.uniqueFeedbackCount})`).join(' · ')}</p>}
+              </article>)}
+              <small className="muted">{selectedIntegratedAssessment.notes.join(' ')}</small>
+            </div>}
+          </Panel>}
+          {selectedProblemIdentification && selectedProblemIdentification.totalApprovedFindings > 0 && <Panel title={tb('Problem identification and follow-up criteria', 'Identifikasi masalah dan kriteria tindak lanjut')}>
+            <p className="muted">{tb('Only staff-approved findings are included. Target groups are derived from source responses and are suggestions for investigation, not contact authorization.', 'Hanya temuan yang telah disetujui staf yang ditampilkan. Kelompok sasaran diambil dari respons sumber dan merupakan saran investigasi, bukan izin untuk menghubungi responden.')}</p>
+            <div className="stat-grid">
+              <Stat label={tb('Approved findings', 'Temuan disetujui')} value={selectedProblemIdentification.totalApprovedFindings} />
+              <Stat label={tb('Follow-up criteria', 'Kriteria tindak lanjut')} value={selectedProblemIdentification.followUpCriteriaCount} />
+            </div>
+            {selectedProblemIdentification.items.map((item) => <article className="feedback-detail" key={item.findingId}>
+              <div className="evidence-heading"><b>{item.findingId} · {item.issueTitle}</b><span>{translateToken(item.findingType, language)}</span><span>{translateToken(item.status, language)}</span></div>
+              <p className="muted">{item.issueSummary}</p>
+              {item.targetCriteria ? <>
+                <p className="muted">{tb('Suggested investigation groups', 'Kelompok investigasi yang disarankan')}: {item.targetCriteria.targetGroups.map((group) => translateToken(group, language)).join(', ')}</p>
+                <p className="muted">{item.targetCriteria.rationale}</p>
+                <small className="muted">{item.targetCriteria.eligibilityDescription}</small>
+              </> : <p className="muted">{tb('No target criteria generated. Check respondent-group metadata or review the finding type.', 'Kriteria sasaran belum dibuat. Periksa metadata kelompok responden atau tinjau jenis temuan.')}</p>}
+              <small className="muted">{tb('Source feedback', 'Masukan sumber')}: {item.sourceFeedbackIds.join(', ') || '—'} · {tb('Evidence IDs', 'ID bukti')}: {item.supportingEvidenceIds.join(', ') || '—'}</small>
+            </article>)}
+            <p className="muted">{selectedProblemIdentification.note}</p>
+          </Panel>}
+          {selectedFollowUpAssessment && selectedFollowUpAssessment.totalFollowUpResponses > 0 && <Panel title={tb('Follow-up assessment', 'Penilaian umpan balik lanjutan')}>
+            <p className="muted">{tb('Responses are compared with the approved initial finding they reference. Sentiment is a descriptive signal, not proof that an issue was resolved.', 'Respons dibandingkan dengan temuan awal yang telah disetujui dan dirujuk. Sentimen merupakan sinyal deskriptif, bukan bukti bahwa masalah telah selesai.')}</p>
+            {selectedFollowUpAssessment.linkedAssessments.map((assessment) => <article className="feedback-detail" key={assessment.initialFinding.findingCode}>
+              <div className="evidence-heading"><b>{assessment.initialFinding.findingCode} · {assessment.initialFinding.issueTitle}</b><span>{assessment.followUpResponseCount} {tb('follow-up responses', 'respons lanjutan')}</span><span>{translateToken(assessment.observedFollowUpSignal, language)}</span></div>
+              <p className="muted">{tb('Sentiment', 'Sentimen')}: {Object.entries(assessment.sentimentDistribution).map(([label, count]) => `${translateToken(label, language)} ${count}`).join(' · ')}</p>
+              <p className="muted">{tb('Relationship classifications', 'Klasifikasi hubungan temuan')}: {Object.entries(assessment.relationshipDistribution).map(([label, count]) => `${translateToken(label, language)} ${count}`).join(' · ')} · {tb('Awaiting review', 'Menunggu peninjauan')}: {assessment.relationshipReviewRequiredCount} · {tb('Reviewed', 'Telah ditinjau')}: {assessment.relationshipReviewedCount}</p>
+              <p className="muted">{tb('Question-aware diagnostics', 'Diagnosis berdasarkan pertanyaan')}: {Object.entries(assessment.diagnosticSummary).map(([dimension, value]) => `${translateToken(dimension, language)}: ${value.statedCount} ${tb('stated', 'disebutkan')} / ${value.notStatedCount} ${tb('not stated', 'tidak disebutkan')}`).join(' · ')}</p>
+              <p className="muted">{tb('Respondent groups', 'Kelompok responden')}: {Object.entries(assessment.respondentGroupCounts).map(([group, value]) => {
+                const parts = [`${translateToken(group, language)}: ${value.total} ${tb('responses', 'respons')}`];
+                if (value.uniqueRespondents !== null) parts.push(`${value.uniqueRespondents} ${tb('unique respondents', 'responden unik')}`);
+                if (value.sampleSizeUnavailable) parts.push(`${value.responsesWithoutRespondentId} ${tb('responses lack respondent IDs; unique count unavailable', 'respons tidak memiliki ID responden; jumlah unik tidak tersedia')}`);
+                if (value.noResponses) parts.push(tb('no responses', 'tidak ada respons'));
+                if (value.sampleSizeWarning) parts.push(tb('small sample', 'sampel kecil'));
+                if (value.responseCoveragePercent !== null) parts.push(`${value.responseCoveragePercent}% ${tb('coverage', 'cakupan')}`);
+                if (value.responseCoverageUnavailable) parts.push(`${value.responsesWithoutEligibleCount} ${tb('responses missing eligible counts; coverage unavailable', 'respons tanpa jumlah populasi; cakupan tidak tersedia')}`);
+                if (value.eligibilityCountConflict) parts.push(tb('inconsistent eligibility denominators or coverage > 100%', 'jumlah populasi tidak konsisten atau cakupan > 100%'));
+                const groupDiagnostics = Object.entries(value.diagnosticDimensions)
+                  .filter(([, summary]) => summary.stated > 0 || summary.notStated > 0 || Object.keys(summary.values || {}).length > 0)
+                  .map(([dimension, summary]) => {
+                    const values = Object.entries(summary.values || {}).map(([diagnosticValue, count]) => `${diagnosticValue} (${count})`).join(', ');
+                    return `${translateToken(dimension, language)}: ${summary.stated} ${tb('stated', 'disebutkan')} / ${summary.notStated} ${tb('not stated', 'tidak disebutkan')}${values ? ' — ' + values : ''}`;
+                  });
+                if (groupDiagnostics.length) parts.push(tb('Diagnostics', 'Diagnosis') + ': ' + groupDiagnostics.join(' | '));
+                return parts.join(' · ');
+              }).join(' | ')}</p>
+              {assessment.additionalAspects.length > 0 && <p className="muted">{tb('Additional aspects identified', 'Aspek tambahan yang ditemukan')}: {assessment.additionalAspects.map((item) => `${translateToken(item.aspectCode, language)} (${item.uniqueFeedbackCount})`).join(' · ')}</p>}
+              <small className="muted">{tb('Evidence IDs', 'ID bukti')}: {assessment.supportingEvidenceIds.join(', ') || '—'}</small>
+              <p className="muted">{assessment.interpretation}</p>
+            </article>)}
+            {selectedFollowUpAssessment.unlinkedFollowUp.count > 0 && <p className="muted">{tb('Unlinked follow-up responses', 'Respons lanjutan yang belum terhubung')}: {selectedFollowUpAssessment.unlinkedFollowUp.count}. {tb('They remain available in the batch but are not compared against an initial finding.', 'Respons tetap tersimpan di batch, tetapi belum dibandingkan dengan temuan awal.')}</p>}
+            {selectedFollowUpAssessment.unresolvedLinks.count > 0 && <p className="muted">{tb('Unresolved finding references', 'Referensi temuan yang tidak ditemukan')}: {selectedFollowUpAssessment.unresolvedLinks.count}</p>}
+          </Panel>}
           <Panel title={t('originalFeedbackAndEvidence')}>
             {selectedBatch.records.map((record) => <article className="feedback-detail" key={record.id}>
               <div className="evidence-heading"><b>{record.feedbackId}{record.feedbackIdGenerated ? ' · ' + t('generated') : ''}</b><span>{record.questionId ?? t('questionNotSupplied')}</span><span className={'status ' + (record.analysis?.status ?? 'pending')}>{translateToken(record.analysis?.status ?? 'pending', language)}</span></div>
+              <div className="evidence-heading">
+                <span>{tb('Stage', 'Tahap')}: {record.responseStage ? translateToken(record.responseStage, language) : tb('Not supplied', 'Tidak dicantumkan')}</span>
+                <span>{tb('Source form', 'Sumber formulir')}: {formLabel(record.formId, language)}</span>
+                <span>{tb('Respondent group', 'Kelompok responden')}: {record.respondentGroup ? translateToken(record.respondentGroup, language) : tb('Not supplied', 'Tidak dicantumkan')}</span>
+                {record.ratingScore !== null && <b>{tb('Rating score', 'Skor rating')}: {record.ratingScore} ({record.ratingScaleMin ?? 1}–{record.ratingScaleMax ?? 5})</b>}
+              </div>
+              {record.relatedFindingCode && <p className="muted">{tb('Related initial finding', 'Temuan awal terkait')}: {record.relatedFindingCode}</p>}
+              {record.questionText && <p className="muted">{tb('Question', 'Pertanyaan')}: {record.questionText}{record.diagnosticDimension ? ` · ${tb('Diagnostic focus', 'Fokus diagnosis')}: ${translateToken(record.diagnosticDimension, language)}` : ''}</p>}
+              {record.analysis?.diagnosticFindings && <div className="detail-list"><b>{tb('Follow-up diagnostic details', 'Rincian diagnosis tindak lanjut')}</b>
+                {Object.entries(record.analysis.diagnosticFindings).map(([dimension, value]) => <p className="muted" key={dimension}>
+                  {translateToken(dimension, language)}: {value?.status === 'stated' ? value.value : tb('Not stated', 'Tidak disebutkan')}
+                  {value?.reviewRequired ? ` · ${tb('Review evidence', 'Tinjau bukti')}` : ''}
+                  {value?.evidenceQuote ? ` · “${value.evidenceQuote}”` : ''}
+                </p>)}
+              </div>}
+              {record.analysis?.findingRelationship && <div className="detail-list">
+                <b>{tb('Initial-finding relationship', 'Hubungan dengan temuan awal')}: {translateToken(record.analysis.findingRelationship.type, language)}</b>
+                <p className="muted">{record.analysis.findingRelationship.explanation}</p>
+                {record.analysis.findingRelationship.evidenceQuote && <blockquote className="evidence-quote">“{record.analysis.findingRelationship.evidenceQuote}”</blockquote>}
+                <p className="muted">{record.analysis.findingRelationship.reviewStatus
+                  ? tb('Staff review: ', 'Peninjauan staf: ') + translateToken(record.analysis.findingRelationship.reviewStatus, language)
+                  : tb('Staff review required.', 'Memerlukan peninjauan staf.')}</p>
+                {record.analysis.relationshipReviews && record.analysis.relationshipReviews.length > 0 && <div className="detail-list">
+                  <b>{tb('Relationship review history', 'Riwayat peninjauan hubungan')}</b>
+                  {record.analysis.relationshipReviews.map((review) => <p className="muted" key={review.id}>
+                    {new Date(review.createdAt).toLocaleString(language === 'id' ? 'id-ID' : 'en-US')} · {review.reviewer?.name || tb('Staff account', 'Akun staf')} · {translateToken(review.action, language)} · {translateToken(review.previousType, language)} → {translateToken(review.newType, language)}{review.note ? ` · ${review.note}` : ''}
+                  </p>)}
+                </div>}
+                {!record.analysis.findingRelationship.reviewStatus && <div className="actions">
+                  <button className="secondary" disabled={relationshipReviewBusyId === record.id || loading} onClick={() => void reviewFollowUpRelationship(record.id, 'accept')}>{tb('Accept', 'Terima')}</button>
+                  <button className="secondary" disabled={relationshipReviewBusyId === record.id || loading} onClick={() => void reviewFollowUpRelationship(record.id, 'reject')}>{tb('Mark not confirmed', 'Tandai belum terkonfirmasi')}</button>
+                  <select value={relationshipTypeOverride} onChange={(event) => setRelationshipTypeOverride(event.target.value as FindingRelationship['type'])} aria-label={tb('Reclassify relationship', 'Ubah klasifikasi hubungan')}>
+                    {['confirmed', 'expanded', 'contradicted', 'resolved', 'not_confirmed', 'new'].map((type) => <option key={type} value={type}>{translateToken(type, language)}</option>)}
+                  </select>
+                  <button className="secondary" disabled={relationshipReviewBusyId === record.id || loading} onClick={() => void reviewFollowUpRelationship(record.id, 'reclassify')}>{tb('Save reclassification', 'Simpan klasifikasi')}</button>
+                </div>}
+              </div>}
               <p className="source-comment">{record.commentText || t('emptyComment')}</p>
               {record.analysis?.errorMessage && <p className="muted">{record.analysis.errorMessage}</p>}
               {record.analysis?.aspectMentions.map((mention, index) => <div className="mention-detail" key={record.id + '-' + index}>
@@ -469,7 +816,7 @@ export default function HomePage() {
           </Panel>
         </>}
         {page === 'findings' && <>
-          <div className="page-heading"><div><p className="eyebrow">{t('taskAHumanValidation')}</p><h1>{t('findingReview')}</h1><p className="muted">{t('approvedEligible')}</p></div></div>
+          <div className="page-heading"><div><p className="eyebrow">{t('studentFeedbackIntelligenceHumanValidation')}</p><h1>{t('findingReview')}</h1><p className="muted">{t('approvedEligible')}</p></div></div>
           {selectedFinding && <Panel title={selectedFinding.findingCode}>
             <h3>{selectedFinding.issueTitle}</h3><p>{selectedFinding.issueSummary}</p>
             <p className="muted">{t('aspect')}: {translateToken(selectedFinding.aspectCode, language)} · {t('support')}: {selectedFinding.uniqueFeedbackCount} {t('feedback')} / {selectedFinding.mentionCount} {t('mentions')}</p>
@@ -508,104 +855,8 @@ export default function HomePage() {
             <Pagination page={findingPage} totalPages={findingTotalPages} total={findingTotal} onChange={(next) => void loadWorkspace({ findingPage: next })} language={language} />
           </Panel>
         </>}
-        {page === 'service-priorities' && <>
-          <div className="page-heading taskb-page-heading">
-            <div><p className="eyebrow">TASK B · {tb('SERVICE QUALITY DECISION INTELLIGENCE', 'INTELIJEN KEPUTUSAN KUALITAS LAYANAN')}</p><h1>Service Priorities</h1><p className="muted">{tb('An illustrative view of service attributes, importance, performance, and IPA priority quadrants.', 'Tampilan ilustratif atribut layanan, tingkat kepentingan, kinerja, dan kuadran prioritas IPA.')}</p></div>
-            <span className="taskb-preview-chip">{tb('Design preview', 'Pratinjau desain')}</span>
-          </div>
-          <div className="taskb-preview-banner">
-            <span className="taskb-preview-mark">i</span>
-            <div><b>{tb('Visual design only — Task B is not connected yet.', 'Desain visual saja — Task B belum terhubung.')}</b><p>{tb('All scores and quadrant placements below are illustrative examples from the project brief. No survey data is loaded and no IPA calculation is performed here.', 'Seluruh skor dan penempatan kuadran di bawah merupakan contoh ilustratif dari ringkasan proyek. Belum ada data survei yang dimuat maupun perhitungan IPA yang dijalankan.')}</p></div>
-          </div>
-          <div className="stat-grid taskb-stat-grid">
-            <article className="stat-card"><span>{tb('Sample service attributes', 'Contoh atribut layanan')}</span><strong>3</strong></article>
-            <article className="stat-card"><span>{tb('Concentrate Here', 'Perlu diprioritaskan')}</span><strong>2</strong></article>
-            <article className="stat-card"><span>{tb('Keep Up the Good Work', 'Pertahankan kinerja')}</span><strong>1</strong></article>
-            <article className="stat-card"><span>{tb('Sample rating scale', 'Skala penilaian contoh')}</span><strong>1–5</strong></article>
-          </div>
-          <div className="taskb-ipa-grid">
-            <Panel title="Importance–Performance Analysis Matrix">
-              <div className="taskb-matrix">
-                <div className="taskb-quadrant taskb-concentrate"><div><small>QUADRANT I</small><b>{tb('Concentrate Here', 'Prioritas utama')}</b><p>{tb('High importance · Low performance', 'Kepentingan tinggi · Kinerja rendah')}</p></div><div className="taskb-points"><span>Service speed</span><span>Information clarity</span></div></div>
-                <div className="taskb-quadrant taskb-keep"><div><small>QUADRANT II</small><b>{tb('Keep Up the Good Work', 'Pertahankan kinerja')}</b><p>{tb('High importance · High performance', 'Kepentingan tinggi · Kinerja tinggi')}</p></div><div className="taskb-points"><span>Staff friendliness</span></div></div>
-                <div className="taskb-quadrant taskb-low"><div><small>QUADRANT III</small><b>{tb('Low Priority', 'Prioritas rendah')}</b><p>{tb('Low importance · Low performance', 'Kepentingan rendah · Kinerja rendah')}</p></div><div className="taskb-empty">{tb('No sample attribute', 'Tidak ada atribut contoh')}</div></div>
-                <div className="taskb-quadrant taskb-overkill"><div><small>QUADRANT IV</small><b>{tb('Possible Overkill', 'Berlebihan')}</b><p>{tb('Low importance · High performance', 'Kepentingan rendah · Kinerja tinggi')}</p></div><div className="taskb-empty">{tb('No sample attribute', 'Tidak ada atribut contoh')}</div></div>
-              </div>
-              <p className="taskb-footnote">{tb('Illustrative placements only. The final quadrant reference lines (for example, grand means or scale midpoint) still need to be selected and documented.', 'Penempatan hanya ilustratif. Garis referensi kuadran final (misalnya grand mean atau titik tengah skala) masih perlu ditentukan dan didokumentasikan.')}</p>
-            </Panel>
-            <Panel title="Attribute Scores and Gaps">
-              <div className="table-wrap taskb-table-wrap"><table>
-                <thead><tr><th>{tb('Service aspect', 'Aspek layanan')}</th><th>{tb('Importance', 'Kepentingan')}</th><th>{tb('Performance', 'Kinerja')}</th><th>{tb('Gap (P − I)', 'Gap (K − Kp)')}</th><th>{tb('Priority', 'Prioritas')}</th></tr></thead>
-                <tbody>
-                  <tr><td><b>Service speed</b></td><td>4.8</td><td>2.9</td><td className="taskb-gap-negative">−1.9</td><td><span className="status pending">{tb('Concentrate Here', 'Prioritas utama')}</span></td></tr>
-                  <tr><td><b>Information clarity</b></td><td>4.7</td><td>3.1</td><td className="taskb-gap-negative">−1.6</td><td><span className="status pending">{tb('Concentrate Here', 'Prioritas utama')}</span></td></tr>
-                  <tr><td><b>Staff friendliness</b></td><td>4.5</td><td>4.6</td><td className="taskb-gap-positive">+0.1</td><td><span className="status approved">{tb('Keep Up', 'Pertahankan')}</span></td></tr>
-                </tbody>
-              </table></div>
-              <p className="taskb-footnote">{tb('Gap is shown as performance minus importance. The example values are taken from the project brief, not a live survey.', 'Gap ditampilkan sebagai kinerja dikurangi kepentingan. Nilai contoh diambil dari ringkasan proyek, bukan survei aktif.')}</p>
-            </Panel>
-          </div>
-          <Panel title="Task A Approved Findings Input Gate">
-            <div className="taskb-gate-grid">
-              <div className="taskb-gate-item"><span className="status approved">{tb('Approved example', 'Contoh disetujui')}</span><b>F-001 · Long processing time</b><small>{tb('Service speed · FB-001, FB-002', 'Kecepatan layanan · FB-001, FB-002')}</small></div>
-              <div className="taskb-gate-item"><span className="status pending">{tb('Pending example', 'Contoh menunggu')}</span><b>F-002 · Lack of status updates</b><small>{tb('Not eligible for official recommendation generation until approved.', 'Belum dapat digunakan untuk rekomendasi resmi sebelum disetujui.')}</small></div>
-            </div>
-          </Panel>
-        </>}
-        {page === 'documents' && <>
-          <div className="page-heading taskb-page-heading">
-            <div><p className="eyebrow">TASK B · {tb('DOCUMENT KNOWLEDGE BASE', 'BASIS PENGETAHUAN DOKUMEN')}</p><h1>University Documents</h1><p className="muted">{tb('A document library and retrieval-trace layout for institutional policies, SOPs, and service standards.', 'Tata letak pustaka dokumen dan jejak penelusuran untuk kebijakan, SOP, dan standar layanan institusi.')}</p></div>
-            <span className="taskb-preview-chip">{tb('Design preview', 'Pratinjau desain')}</span>
-          </div>
-          <div className="taskb-preview-banner">
-            <span className="taskb-preview-mark">i</span>
-            <div><b>{tb('Visual design only — document ingestion and retrieval are not connected.', 'Desain visual saja — pemasukan dan penelusuran dokumen belum terhubung.')}</b><p>{tb('The document and passage below are fictional examples from the project brief. They are not verified university regulations.', 'Dokumen dan kutipan di bawah merupakan contoh fiktif dari ringkasan proyek. Keduanya bukan peraturan universitas yang telah diverifikasi.')}</p></div>
-          </div>
-          <div className="taskb-doc-layout">
-            <Panel title="Document Library">
-              <div className="taskb-document-card">
-                <div className="taskb-document-icon">PDF</div>
-                <div className="taskb-document-copy"><b>SOP-AKD-02</b><span>{tb('Academic administration service procedure · Section 4.2', 'Prosedur layanan administrasi akademik · Bagian 4.2')}</span><small>{tb('Illustrative sample · Not uploaded or indexed', 'Contoh ilustratif · Belum diunggah atau diindeks')}</small></div>
-                <span className="status pending">{tb('Example only', 'Contoh saja')}</span>
-              </div>
-              <div className="taskb-empty-state"><b>{tb('Connect institutional sources', 'Hubungkan dokumen institusi')}</b><p>{tb('Actual university documents can appear here after an authorized upload and indexing workflow is implemented.', 'Dokumen universitas yang sebenarnya dapat ditampilkan di sini setelah alur unggah dan pengindeksan resmi dibuat.')}</p><button className="primary" disabled>{tb('Upload document', 'Unggah dokumen')}</button></div>
-            </Panel>
-            <Panel title="Retrieval Trace Preview">
-              <div className="taskb-retrieval-meta"><span><small>{tb('Document', 'Dokumen')}</small><b>SOP-AKD-02</b></span><span><small>{tb('Section', 'Bagian')}</small><b>4.2</b></span><span><small>{tb('Retrieval status', 'Status penelusuran')}</small><b>{tb('Not connected', 'Belum terhubung')}</b></span></div>
-              <blockquote className="taskb-document-quote">“Active student letters should be processed within a maximum of two working days after all required documents have been submitted.”</blockquote>
-              <p className="taskb-footnote">{tb('Fictional passage shown solely to demonstrate source presentation. Replace it with an actual authorized university document before the live demonstration.', 'Kutipan fiktif ini hanya untuk menunjukkan tampilan sumber. Ganti dengan dokumen universitas resmi yang diizinkan sebelum demonstrasi langsung.')}</p>
-              <button className="secondary" disabled>{tb('Retrieve relevant passages', 'Telusuri kutipan relevan')}</button>
-            </Panel>
-          </div>
-        </>}
-        {page === 'recommendations' && <>
-          <div className="page-heading taskb-page-heading">
-            <div><p className="eyebrow">TASK B · {tb('IMPROVEMENT PROPOSALS', 'USULAN PERBAIKAN')}</p><h1>Recommendations</h1><p className="muted">{tb('Evidence-grounded improvement proposals with source links and staff-review controls.', 'Usulan perbaikan berbasis bukti dengan tautan sumber dan kontrol peninjauan staf.')}</p></div>
-            <span className="taskb-preview-chip">{tb('Design preview', 'Pratinjau desain')}</span>
-          </div>
-          <div className="taskb-preview-banner">
-            <span className="taskb-preview-mark">i</span>
-            <div><b>{tb('Visual design only — recommendation generation and review are not connected.', 'Desain visual saja — pembuatan dan peninjauan rekomendasi belum terhubung.')}</b><p>{tb('This is an illustrative draft. The actual workflow must use approved Task A findings, calculated IPA results, and retrieved passages from authorized university documents.', 'Ini adalah draf ilustratif. Alur sebenarnya harus menggunakan temuan Task A yang disetujui, hasil IPA yang dihitung, dan kutipan dari dokumen universitas yang diizinkan.')}</p></div>
-          </div>
-          <div className="taskb-recommendation-layout">
-            <Panel title="Draft Improvement Recommendation">
-              <div className="taskb-recommendation-card">
-                <div className="taskb-recommendation-top"><span className="status pending">{tb('Draft', 'Draf')}</span><small>R-001 · {tb('Illustrative example', 'Contoh ilustratif')}</small></div>
-                <h2>Improve Academic-Letter Processing Transparency</h2>
-                <p>{tb('Review the academic-letter processing workflow, measure processing time against the applicable service standard, clarify expected completion times, and provide students with status updates.', 'Tinjau alur pemrosesan surat akademik, ukur waktu pemrosesan berdasarkan standar layanan yang berlaku, perjelas estimasi penyelesaian, dan berikan pembaruan status kepada mahasiswa.')}</p>
-                <h3>Suggested Actions</h3>
-                <ol><li>{tb('Map the current academic-letter request and approval steps.', 'Petakan tahapan pengajuan dan persetujuan surat akademik saat ini.')}</li><li>{tb('Measure actual processing time against the verified service standard.', 'Ukur waktu pemrosesan aktual berdasarkan standar layanan yang telah diverifikasi.')}</li><li>{tb('Publish consistent completion-time information across service channels.', 'Publikasikan informasi waktu penyelesaian yang konsisten di seluruh kanal layanan.')}</li><li>{tb('Provide a clear status-update mechanism for students.', 'Sediakan mekanisme pembaruan status yang jelas bagi mahasiswa.')}</li></ol>
-              </div>
-              <div className="taskb-staff-actions"><b>Staff Review Controls</b><p>{tb('These controls are shown for layout purposes and are not active.', 'Kontrol ini ditampilkan untuk kebutuhan desain dan belum aktif.')}</p><div className="actions"><button className="primary" disabled>{tb('Approve recommendation', 'Setujui rekomendasi')}</button><button className="secondary" disabled>{tb('Request revision', 'Minta revisi')}</button><button className="danger" disabled>{tb('Reject', 'Tolak')}</button></div></div>
-            </Panel>
-            <Panel title="Evidence and Decision Trace">
-              <div className="taskb-trace-item"><small>{tb('Approved Task A finding', 'Temuan Task A yang disetujui')}</small><b>F-001 · Long processing time</b><span>FB-001 · FB-002</span></div>
-              <div className="taskb-trace-item"><small>{tb('IPA priority', 'Prioritas IPA')}</small><b>Service speed · {tb('Concentrate Here', 'Prioritas utama')}</b><span>{tb('Importance 4.8 · Performance 2.9 · Gap −1.9', 'Kepentingan 4.8 · Kinerja 2.9 · Gap −1.9')}</span></div>
-              <div className="taskb-trace-item"><small>{tb('Institutional document', 'Dokumen institusi')}</small><b>SOP-AKD-02 · Section 4.2</b><span>{tb('Illustrative passage only · Source verification required', 'Hanya kutipan ilustratif · Perlu verifikasi sumber')}</span></div>
-              <div className="taskb-trace-item"><small>{tb('Review status', 'Status peninjauan')}</small><b><span className="status pending">{tb('Awaiting staff review', 'Menunggu peninjauan staf')}</span></b><span>{tb('No staff decision has been recorded.', 'Belum ada keputusan staf yang dicatat.')}</span></div>
-            </Panel>
-          </div>
-        </>}      </section>
+        {page === 'forms' && <FormBuilderWorkspace language={language} />}
+      </section>
     </main>
   </div>;
 }
