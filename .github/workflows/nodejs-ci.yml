@@ -4,10 +4,8 @@ on:
   push:
     branches:
       - main
-      - feature/nodejs-migration
-      - feature/task-a-feedback-intelligence
-      - feature/task-b-decision-intelligence
-      - archive/pre-student-split-task-a-task-b
+      - feature/student-1-adaptive-form-generation
+      - feature/student-2-feedback-intelligence
     paths:
       - "apps/**"
       - "packages/**"
@@ -67,7 +65,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "22.16.0"
+          node-version: "26.10.0"
+      - name: Pin npm version
+        run: npm install --global npm@11.19.1
+      - name: Verify Node.js and npm versions
+        run: |
+          test "$(node --version)" = "v26.10.0"
+          test "$(npm --version)" = "11.19.1"
       - run: npm install
       - name: Generate Prisma client
         run: npm run db:generate
