@@ -9,14 +9,14 @@ Verify the required runtime before installing dependencies:
 
 Expected versions:
 
-- Node.js: `v26.10.0`
-- npm: `11.19.1`
+- Node.js: `v24.24.0`
+- npm: `11.21.3`
 
 The GitHub Actions workflow uses the same versions.
 
 ## Prerequisites
 
-- Node.js 26.10.0 (pinned in `.nvmrc`)
+- Node.js 24.24.0 (pinned in `.nvmrc`)
 - npm 11.19.1 (pinned in `package.json`)
 - Docker Desktop
 - Groq API key for live feedback analysis
