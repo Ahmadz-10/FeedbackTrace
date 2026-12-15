@@ -6,10 +6,11 @@ on:
       - main
       - feature/student-1-adaptive-form-generation
       - feature/student-2-feedback-intelligence
-      - feature/student-2-node26-compatibility-test
+      - integration/student-1-student-2-node26
     paths:
       - "apps/**"
       - "packages/**"
+      - "scripts/**"
       - "package.json"
       - ".nvmrc"
       - "tsconfig.base.json"
@@ -20,9 +21,11 @@ on:
   pull_request:
     branches:
       - main
+      - feature/student-2-feedback-intelligence
     paths:
       - "apps/**"
       - "packages/**"
+      - "scripts/**"
       - "package.json"
       - ".nvmrc"
       - "tsconfig.base.json"
@@ -33,7 +36,7 @@ permissions:
 
 jobs:
   node:
-    name: Node workspaces, Prisma and tests (Node 26)
+    name: Node workspaces, Prisma and Student 1 + Student 2 tests (Node 26)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -64,7 +67,7 @@ jobs:
       GROQ_API_KEY: ci-no-live-inference
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: 6379
-      TASK_A_QUEUE_INTEGRATION: "1"
+      STUDENT_FEEDBACK_INTELLIGENCE_QUEUE_INTEGRATION: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -76,6 +79,8 @@ jobs:
           test "$(npm --version)" = "11.21.3"
       - name: Install workspace dependencies
         run: npm install
+      - name: Verify patched transitive dependencies
+        run: npm ls effect postcss
       - name: Generate Prisma client
         run: npm run db:generate
       - name: Apply PostgreSQL migrations
@@ -95,11 +100,13 @@ jobs:
           done
           test -s /tmp/feedbacktrace-dashboard.html
           grep -q "FeedbackTrace" /tmp/feedbacktrace-dashboard.html
+      - name: Validate Student 2 annotated dataset structure
+        run: npm run validate:student-2:dataset
       - name: Run API unit tests
         run: npm test
-      - name: Run Task A evaluation smoke test
+      - name: Run Student 2 evaluation smoke test
         run: >-
-          npm run evaluate:task-a --
-          --train src/task-a/evaluation/fixtures/train.synthetic.jsonl
-          --test src/task-a/evaluation/fixtures/test.synthetic.jsonl
-          --predictions src/task-a/evaluation/fixtures/predictions.synthetic.jsonl
+          npm run evaluate:student-2 --
+          --train src/student-feedback-intelligence/evaluation/fixtures/train.synthetic.jsonl
+          --test src/student-feedback-intelligence/evaluation/fixtures/test.synthetic.jsonl
+          --predictions src/student-feedback-intelligence/evaluation/fixtures/predictions.synthetic.jsonl

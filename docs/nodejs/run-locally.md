@@ -1,13 +1,13 @@
-# Running the FeedbackTrace Node.js edition
+# Running the combined FeedbackTrace application
 
-This branch is an isolated compatibility test for Node.js 26 LTS. It does not change the stable Student 2 branch.
+This branch contains the combined Student 1 + Student 2 project scope and is pinned to Node.js 26 LTS.
 
 All commands below use PowerShell from the repository root.
 
 ## Required runtime
 
 - Node.js 26.15.0 (pinned in `.nvmrc`)
-- npm 11.21.3 (the npm version bundled with the tested Node.js release)
+- npm 11.21.3 (declared by the root `package.json`)
 
 Verify first:
 
@@ -19,43 +19,41 @@ Expected output:
     v26.15.0
     11.21.3
 
-The project declares this runtime in the root `package.json`. Do not use Node 27 alpha for this test.
+Do not use Node 27 alpha for this project branch.
 
-## Framework and tooling versions in this branch
+## Project components
 
-- Next.js 16.5.x
-- React and React DOM 19.3.x
-- NestJS 11.x
-- Prisma ORM 7.10.x (compatibility under Node 26 is being tested; Prisma 7's published system requirements do not list Node 26)
-- TypeScript 5.9.x
-- Vitest 5.1.x
-- PostgreSQL 17
-- Redis 7 and BullMQ 5
-
-Next.js 16 uses the supported App Router setup and does not require this project to change its page or component architecture. Vitest 5 supports Node.js 22.12 and newer. The existing API tests use standard Vitest APIs; CI validates the upgrade.
-
-NestJS remains on major version 11 because it already runs on Node 26 and the current API does not need Nest 12-only behavior. Prisma remains on major version 7 for this first test pass to isolate Node 26 behavior; its published requirements do not list Node 26, so treat this compatibility as empirically tested rather than vendor-certified.
+- Student 1 — Adaptive Feedback Form Generation: the dashboard workspace and shared two-stage form contracts are present. The production generation API, form persistence/versioning, staff approval/publishing workflow, deterministic eligibility engine and distribution are still to be implemented.
+- Student 2 — Student Feedback Intelligence: the API supports CSV import, feedback analysis, evidence validation, consolidation, staff review, problem identification, follow-up assessment and integrated assessment.
+- Shared services: NestJS 11, PostgreSQL 17, Prisma 7, Redis 7/BullMQ 5 and GroqCloud.
 
 ## Prerequisites
 
-- Docker Desktop
+- Docker Desktop (unless using already-running PostgreSQL and Redis containers)
 - Groq API key for live feedback analysis
 
 ## Environment
 
     Copy-Item .env.example .env
 
-Set a long random JWT_SECRET, GROQ_API_KEY, STAFF_EMAIL and STAFF_PASSWORD. Keep secrets in the root .env; do not commit it.
+Set a long random `JWT_SECRET`, `GROQ_API_KEY`, `DATABASE_URL`, `REDIS_HOST`, `REDIS_PORT`, `STAFF_EMAIL` and `STAFF_PASSWORD`. Keep secrets in the root `.env`; do not commit it.
 
 ## Database and queue
 
+If healthy FeedbackTrace containers already expose PostgreSQL on port 5432 and Redis on port 6379, reuse them. Do not run Compose again if it would create duplicate container names or collide with occupied ports.
+
+If no local services are running:
+
     docker compose up -d
+
+Then:
+
     npm install
     npm run db:generate
-    npm run db:migrate
+    npm run db:deploy
     npm run db:seed:staff
 
-Prisma CLI configuration loads the root .env file through the workspace-relative path. The configuration explicitly disables the unused external-tables preview feature.
+The Prisma configuration loads the root `.env` file through the workspace-relative path. `db:deploy` applies the checked-in migrations without resetting existing data. This combined branch adds Student 2 rating/survey metadata and follow-up diagnostic-context migrations.
 
 ## Run three processes
 
@@ -75,15 +73,24 @@ Web: http://localhost:3000
 
 API health: http://localhost:8001/health
 
-## Tests and production build
+The staff dashboard includes Student Feedback Intelligence views and the Adaptive Feedback Forms workspace. The Student 1 workspace is a scaffold, not an active form-generation service.
 
-The root `npm test` command now builds the internal contracts package and prepares the generated Prisma package before running Vitest. This is necessary when running tests from a fresh checkout, before running the full production build.
+## Tests and production build
 
     npm test
     npm run build
+    npm run validate:student-2:dataset
 
-To apply checked-in migrations in deployment, run `npm run db:deploy` after building the database workspace. Do not use migrate dev as a production migration command.
+The root `npm test` command runs a pretest step that builds the internal contracts package, generates Prisma Client and builds the database workspace before starting Vitest.
 
-## Test status and limitations
+To run the synthetic Student 2 evaluation smoke test:
 
-A successful GitHub Actions run is required before this branch can be considered compatible. A successful run with Prisma 7 demonstrates that this application works in the test environment, but it does not change Prisma's published support matrix. If a future environment exposes Prisma 7 runtime incompatibility, evaluate Prisma 8 separately: it is a Node 26-compatible release candidate with breaking API changes, not a routine runtime bump.
+    npm run evaluate:student-2 -- --train apps/api/src/student-feedback-intelligence/evaluation/fixtures/train.synthetic.jsonl --test apps/api/src/student-feedback-intelligence/evaluation/fixtures/test.synthetic.jsonl --predictions apps/api/src/student-feedback-intelligence/evaluation/fixtures/predictions.synthetic.jsonl
+
+The CI workflow uses the paths relative to the API workspace. For local invocation, use the full repository-relative paths above.
+
+For deployment, use `npm run db:deploy`; do not use `migrate dev` as a production migration command.
+
+## Runtime support note
+
+The current CI run and local checks verify this application's current Prisma 7 stack under Node.js 26. Prisma 7's published system requirements do not list Node.js 26, so this is empirical project verification rather than a vendor-certified Prisma support guarantee. NestJS remains on major version 11 because no Nest 12 migration is required for this architecture.

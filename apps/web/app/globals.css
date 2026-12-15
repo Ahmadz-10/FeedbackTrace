@@ -155,8 +155,9 @@ button { cursor: pointer; }
 .workflow-card>b { font-size:14px;letter-spacing:-.35px; }
 .workflow-card>p { color:#587397;font-size:10px;line-height:1.55;margin:7px 0 13px;max-width:280px; }
 .workflow-task { display:block;width:100%;margin-top:auto;padding:9px 8px;border-radius:10px;font-size:9px;line-height:1.35;font-weight:800; }
-.workflow-task.task-a { background:#c9e7ff;color:#09549a; }
-.workflow-task.task-b { background:#d4f1d1;color:#276e3b; }
+.workflow-task.student-feedback-intelligence { background:#c9e7ff;color:#09549a; }
+.workflow-task.student-2-problem-identification { background:#d4f1d1;color:#276e3b; }
+.workflow-task.student-1-adaptive-form-generation { background:#e9e4ff;color:#51438f; }
 .value-strip { padding:19px 22px 18px;margin:0 0 23px;border:1px solid #c7e3ff;border-radius:16px;background:linear-gradient(110deg,#dceeff,#edf7ff);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px; }
 .value-strip h2 { grid-column:1/-1;text-align:center;margin:0 0 4px;color:#0e356e;font-size:17px;letter-spacing:-.4px; }
 .value-strip>div { text-align:center;padding:5px 8px;border-right:1px solid #a8cdec; }
@@ -213,6 +214,7 @@ td small { font-size:9px;color:#8b9db4;margin-top:4px; }
 .actions { display:flex;gap:8px;margin-top:15px;flex-wrap:wrap; }
 .actions button:not(.primary):not(.danger) { border:1px solid #d7e4f1;background:white;border-radius:8px;padding:10px 14px;font-size:11px;color:#476381; }
 .link-button { border:0;background:none;color:#087bdc;font-weight:800;font-size:10px;cursor:pointer; }
+.link-button.delete-link { color:#c84754;margin-left:10px; }
 .result-json { margin-top:16px;background:#0a2854;color:#dbeafe;padding:16px;border-radius:9px;overflow:auto;font-size:10px;line-height:1.6; }
 .feedback-detail { padding:16px 0;border-bottom:1px solid #edf3f9; }
 .feedback-detail:last-child { border-bottom:0; }
