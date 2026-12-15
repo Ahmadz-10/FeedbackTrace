@@ -77,6 +77,8 @@ API health: http://localhost:8001/health
 
 ## Tests and production build
 
+The root `npm test` command now builds the internal contracts package and prepares the generated Prisma package before running Vitest. This is necessary when running tests from a fresh checkout, before running the full production build.
+
     npm test
     npm run build
 
