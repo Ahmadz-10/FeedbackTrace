@@ -1,21 +1,22 @@
 import dotenv from 'dotenv';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { defineConfig } from 'prisma/config';
 
-const configDirectory = path.dirname(fileURLToPath(import.meta.url));
-const envPath = path.resolve(configDirectory, '../../.env');
+// Workspace scripts execute from packages/database, so the project-level
+// environment file is two directories above this workspace.
+dotenv.config({ path: '../../.env' });
 
-dotenv.config({ path: envPath });
-
-const databaseUrl = process.env.DATABASE_URL;
-
-if (!databaseUrl) {
-  throw new Error(`DATABASE_URL is required. Add it to ${envPath}.`);
-}
-
-export default {
-  experimental: { externalTables: false },
+export default defineConfig({
+  experimental: {
+    externalTables: false,
+  },
   schema: 'prisma/schema.prisma',
-  migrations: { path: 'prisma/migrations' },
-  datasource: { url: databaseUrl },
-};
+  migrations: {
+    path: 'prisma/migrations',
+  },
+  // Client generation does not connect to PostgreSQL. Keep the URL optional
+  // here so "prisma generate" also works in clean CI environments.
+  // migrate/dev and deploy still require a valid DATABASE_URL.
+  datasource: {
+    url: process.env.DATABASE_URL ?? '',
+  },
+});
