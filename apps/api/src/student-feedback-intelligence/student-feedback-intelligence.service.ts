@@ -388,17 +388,20 @@ export class StudentFeedbackIntelligenceService {
       this.prisma.consolidatedFinding.count(),
       this.prisma.consolidatedFinding.count({ where: { reviewStatus: 'pending_review' } }),
       this.prisma.consolidatedFinding.count({
-        where: { OR: [{ singleFeedbackSupport: true }, { uniqueFeedbackCount: { lte: 2 } }] },
-      }),
-      this.prisma.consolidatedFinding.count({
         where: {
-          reviewStatus: { not: 'pending_review' },
+          reviewStatus: { not: 'rejected' },
           OR: [{ singleFeedbackSupport: true }, { uniqueFeedbackCount: { lte: 2 } }],
         },
       }),
       this.prisma.consolidatedFinding.count({
         where: {
-          reviewStatus: { not: 'pending_review' },
+          reviewStatus: { notIn: ['pending_review', 'rejected'] },
+          OR: [{ singleFeedbackSupport: true }, { uniqueFeedbackCount: { lte: 2 } }],
+        },
+      }),
+      this.prisma.consolidatedFinding.count({
+        where: {
+          reviewStatus: { notIn: ['pending_review', 'rejected'] },
           findingType: { in: ['service_weakness', 'mixed'] },
           singleFeedbackSupport: false,
           uniqueFeedbackCount: { gt: 2 },
@@ -406,6 +409,7 @@ export class StudentFeedbackIntelligenceService {
       }),
       this.prisma.feedbackBatch.count({ where: { status: { in: ['queueing', 'pending', 'processing'] } } }),
       this.prisma.consolidatedFinding.findMany({
+        where: { reviewStatus: { not: 'rejected' } },
         orderBy: [{ reviewStatus: 'asc' }, { uniqueFeedbackCount: 'desc' }, { createdAt: 'desc' }],
         take: 500,
         include: {
