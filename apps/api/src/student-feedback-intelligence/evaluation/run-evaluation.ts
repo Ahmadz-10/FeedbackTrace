@@ -61,8 +61,8 @@ export function evaluateStudentFeedbackIntelligenceBaselines(trainingRows: Label
     throw new Error('Both training and test datasets must contain at least one labeled record.');
   }
 
-  if ([...trainingRows, ...testRows].some((row) => !row.sentiment)) {
-    throw new Error('TF-IDF sentiment baseline requires a sentiment label on every training and test row.');
+  if (trainingRows.some((row) => !row.sentiment)) {
+    throw new Error('TF-IDF sentiment baseline requires a sentiment label on every training row.');
   }
 
   const trainingIds = new Set(trainingRows.map((row) => row.feedback_id));
@@ -81,11 +81,14 @@ export function evaluateStudentFeedbackIntelligenceBaselines(trainingRows: Label
     trainingRows.map((row) => row.text),
     trainingRows.map((row) => row.sentiment!),
   );
-  const sentiment = classificationMetrics(
-    testRows.map((row) => row.sentiment!),
-    sentimentModel.predictMany(testRows.map((row) => row.text)),
-    ['positive', 'negative', 'neutral', 'mixed'],
-  );
+  const sentimentTestRows = testRows.filter((row) => row.sentiment !== undefined && row.sentiment !== null);
+  const sentiment = sentimentTestRows.length
+    ? classificationMetrics(
+        sentimentTestRows.map((row) => row.sentiment!),
+        sentimentModel.predictMany(sentimentTestRows.map((row) => row.text)),
+        ['positive', 'negative', 'neutral', 'mixed'],
+      )
+    : null;
 
   const perAspect = ASPECT_TAXONOMY.map((aspect) => {
     const expected = testRows.map((row) => row.aspects.includes(aspect.code) ? 'present' : 'absent');
@@ -110,7 +113,7 @@ export function evaluateStudentFeedbackIntelligenceBaselines(trainingRows: Label
     schemaVersion: '1.0',
     trainingRecords: trainingRows.length,
     testRecords: testRows.length,
-    sentiment: {
+    sentiment: sentiment ? {
       accuracy: sentiment.accuracy,
       macroPrecision: sentiment.macroPrecision,
       macroRecall: sentiment.macroRecall,
@@ -119,7 +122,7 @@ export function evaluateStudentFeedbackIntelligenceBaselines(trainingRows: Label
       labels: sentiment.labels,
       confusionMatrix: sentiment.confusionMatrix,
       perClass: sentiment.perClass,
-    },
+    } : null,
     keywordAspect: {
       exactMatchRate: exactAspectMatch / testRows.length,
       macroF1: perAspect.reduce((sum, item) => sum + item.f1, 0) / perAspect.length,
