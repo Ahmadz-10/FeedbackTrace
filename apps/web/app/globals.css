@@ -519,3 +519,10 @@ td small { font-size:9px;color:#8b9db4;margin-top:4px; }
   .action-center-theme-list { grid-template-columns:1fr; }
   .action-analysis-progress { padding:12px; }
 }
+
+.action-center-button-group { display:grid;justify-items:end;gap:6px;flex:0 0 auto; }
+.action-center-ai-hint { max-width:250px;text-align:right;font-size:8px;line-height:1.45; }
+@media (max-width:850px) {
+ .action-center-button-group { width:100%;justify-items:start; }
+ .action-center-ai-hint { max-width:none;text-align:left; }
+}
