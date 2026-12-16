@@ -22,7 +22,7 @@ FeedbackTrace is a combined two-stage feedback quality-assurance platform for un
 7. Student 2 analyzes follow-up responses, assesses relationships to initial findings and compares respondent groups.
 8. Staff reviews the integrated findings and evidence to support continuous quality assurance.
 
-See [the two-stage architecture](docs/architecture/two-stage-feedback-workflow.md).
+See [the two-stage architecture](docs/architecture/two-stage-feedback-workflow.md) and the [project testing and step-by-step demo guide](docs/nodejs/testing-and-demo-guide.md).
 
 ## Institutional and prototype scope
 
