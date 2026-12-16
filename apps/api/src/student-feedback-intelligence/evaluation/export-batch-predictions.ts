@@ -79,6 +79,8 @@ async function main(): Promise<void> {
             analysis: {
               select: {
                 status: true,
+                diagnosticFindings: true,
+                findingRelationship: true,
                 aspectMentions: {
                   orderBy: { id: 'asc' },
                   select: {
