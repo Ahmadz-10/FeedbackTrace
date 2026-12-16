@@ -65,7 +65,7 @@ export class GroqService {
       const causeMessage = details.cause instanceof Error ? details.cause.message : undefined;
       const safeMessage = (causeMessage ? rawMessage + ' (' + causeMessage + ')' : rawMessage)
         .replace(/gsk_[A-Za-z0-9_-]+/g, '[redacted]')
-        .replace(/Bearer\\s+\\S+/gi, 'Bearer [redacted]')
+        .replace(/Bearer\s+\S+/gi, 'Bearer [redacted]')
         .slice(0, 500);
 
       let guidance = 'Check the Worker terminal and Groq service status.';
