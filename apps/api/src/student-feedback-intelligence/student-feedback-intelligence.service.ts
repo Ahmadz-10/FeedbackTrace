@@ -379,13 +379,31 @@ export class StudentFeedbackIntelligenceService {
 
 
   async getActionCenter() {
-    const [totalBatches, totalFeedback, analyzedFeedback, skippedFeedback, failedFeedback, pendingReview, activeBatches, rawFindings, topAspectRows, sentimentRows] = await Promise.all([
+    const [totalBatches, totalFeedback, analyzedFeedback, skippedFeedback, failedFeedback, totalFindingCount, pendingReview, minorityFindingCount, nonPendingMinorityCount, nonMinorityFollowUpCount, activeBatches, rawFindings, topAspectRows, sentimentRows] = await Promise.all([
       this.prisma.feedbackBatch.count(),
       this.prisma.feedbackRecord.count(),
       this.prisma.feedbackAnalysis.count({ where: { status: 'analyzed' } }),
       this.prisma.feedbackAnalysis.count({ where: { status: 'skipped' } }),
       this.prisma.feedbackAnalysis.count({ where: { status: 'failed' } }),
+      this.prisma.consolidatedFinding.count(),
       this.prisma.consolidatedFinding.count({ where: { reviewStatus: 'pending_review' } }),
+      this.prisma.consolidatedFinding.count({
+        where: { OR: [{ singleFeedbackSupport: true }, { uniqueFeedbackCount: { lte: 2 } }] },
+      }),
+      this.prisma.consolidatedFinding.count({
+        where: {
+          reviewStatus: { not: 'pending_review' },
+          OR: [{ singleFeedbackSupport: true }, { uniqueFeedbackCount: { lte: 2 } }],
+        },
+      }),
+      this.prisma.consolidatedFinding.count({
+        where: {
+          reviewStatus: { not: 'pending_review' },
+          findingType: { in: ['service_weakness', 'mixed'] },
+          singleFeedbackSupport: false,
+          uniqueFeedbackCount: { gt: 2 },
+        },
+      }),
       this.prisma.feedbackBatch.count({ where: { status: { in: ['queueing', 'pending', 'processing'] } } }),
       this.prisma.consolidatedFinding.findMany({
         orderBy: [{ reviewStatus: 'asc' }, { uniqueFeedbackCount: 'desc' }, { createdAt: 'desc' }],
@@ -435,11 +453,12 @@ export class StudentFeedbackIntelligenceService {
         return rank[a.decision] - rank[b.decision] || b.uniqueFeedbackCount - a.uniqueFeedbackCount;
       });
     const themes = topAspectRows.map((row) => ({ aspectCode: row.aspectCode, count: row._count._all }));
+    const actionCandidateCount = pendingReview + nonPendingMinorityCount + nonMinorityFollowUpCount;
     const statistics = {
       totalBatches, totalFeedback, analyzedFeedback, skippedFeedback, failedFeedback,
-      totalFindings: allItems.length, pendingReview,
-      actionCandidates: actionItems.length,
-      minorityFindings: allItems.filter((item) => item.minorityFinding).length,
+      totalFindings: totalFindingCount, pendingReview,
+      actionCandidates: actionCandidateCount,
+      minorityFindings: minorityFindingCount,
       activeBatches,
     };
     return {
@@ -448,8 +467,8 @@ export class StudentFeedbackIntelligenceService {
       topThemes: themes,
       sentimentDistribution: sentimentRows.map((row) => ({ sentiment: row.sentiment, count: row._count._all })),
       summary: buildActionCenterNarrative({
-        totalBatches, totalFeedback, totalFindings: allItems.length,
-        actionCandidates: actionItems.length,
+        totalBatches, totalFeedback, totalFindings: totalFindingCount,
+        actionCandidates: actionCandidateCount,
         minorityFindings: statistics.minorityFindings,
         themes,
       }),
