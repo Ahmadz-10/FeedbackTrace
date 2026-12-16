@@ -77,13 +77,14 @@ export function ActionCenterPanel({
           <p className="eyebrow">{text(language, 'STUDENT 2 · FEEDBACK INTELLIGENCE', 'STUDENT 2 · INTELIJEN FEEDBACK')}</p>
           <p className="muted">{text(language, 'Whole-archive insights. The figures and charts below use all imported batches, not only the currently visible findings page.', 'Wawasan seluruh arsip. Angka dan grafik di bawah menggunakan seluruh batch yang diimpor, bukan hanya halaman temuan yang sedang dibuka.')}</p>
         </div>
-        <button className="primary" onClick={onGenerateSummary} disabled={loading || stats.totalFeedback === 0}>
+        <button className="primary" onClick={onGenerateSummary} disabled={loading || stats.totalFeedback === 0 || stats.totalFindings === 0}>
           {loading
             ? text(language, 'Generating…', 'Membuat rangkuman…')
             : summary
               ? text(language, 'Regenerate AI summary', 'Buat ulang rangkuman AI')
               : text(language, 'Generate AI summary', 'Buat rangkuman AI')}
         </button>
+        {stats.totalFeedback > 0 && stats.totalFindings === 0 && <small className="muted action-center-ai-hint">{text(language, 'AI synthesis becomes available after feedback analysis produces supported findings.', 'Rangkuman AI tersedia setelah analisis menghasilkan temuan yang didukung bukti.')}</small>}
       </div>
 
       <div className="stat-grid action-center-stat-grid">
