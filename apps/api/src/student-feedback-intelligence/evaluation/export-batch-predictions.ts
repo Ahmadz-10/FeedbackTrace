@@ -7,6 +7,7 @@ import { PrismaClient } from '@feedbacktrace/database';
 import {
   assertPredictionRowsMatchGold,
   buildStudent2PredictionRows,
+  type ExportFeedbackRecord,
 } from './prediction-export.js';
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../../../../../');
@@ -119,7 +120,7 @@ async function main(): Promise<void> {
       throw new Error('Batch ' + batch.batchCode + ' has status "' + batch.status + '". Export requires status "completed".');
     }
 
-    const predictions = buildStudent2PredictionRows(batch.records);
+    const predictions = buildStudent2PredictionRows(batch.records as unknown as ExportFeedbackRecord[]);
     const goldRows = await readGold(goldPath);
     assertPredictionRowsMatchGold(predictions, goldRows);
 
