@@ -13,9 +13,11 @@ Evaluation is meaningful only when expected labels come from a manually reviewed
 - Feedback-reference integrity.
 - Pairwise finding-consolidation grouping.
 - Retention of single-feedback findings and minority feedback when corresponding annotations are available.
+- Follow-up diagnostic status (stated/not_stated) per dimension, strict normalized exact match for stated values and exact evidence-quote agreement.
+- Finding relationship classification across confirmed, expanded, contradicted, resolved, not_confirmed and new.
 - Error analysis by category and feedback ID.
 
-Optional metrics are omitted when the required gold annotations are absent. Missing metrics are not perfect scores.
+Optional metrics are omitted when the required gold annotations are absent. Missing metrics are not perfect scores. The evaluator also scores follow-up diagnostic status and relationship type only when those fields are explicitly annotated in the gold JSONL.
 
 ## Current extraction prompt version
 
@@ -31,7 +33,27 @@ Prompt regression tests verify that these instructions and examples are present.
 
 ## JSONL records
 
-Use one JSON object per line. Each record requires a unique `feedback_id`, original `text`, sentiment label, and an `aspects` array. Optional fields include `reason_categories`, `evidence_quotes`, `evidence`, `finding_group_id`, `single_feedback_support`, `minority_feedback_ids`, `expected_reference_feedback_ids`, and `reference_feedback_ids`.
+Use one JSON object per line. Each record requires a unique `feedback_id`, original `text`, and an `aspects` array. A sentiment label is optional for diagnostic-only follow-up predictions; the exporter writes `null` rather than inventing neutral sentiment when no aspect mention was produced. Optional fields include `reason_categories`, `evidence_quotes`, `evidence`, `finding_group_id`, `single_feedback_support`, `minority_feedback_ids`, `expected_reference_feedback_ids`, and `reference_feedback_ids`, `diagnostic_findings`, and `finding_relationship`.
+
+For follow-up annotations, use this shape (all five dimensions may be annotated independently; omit a dimension when it has not been annotated):
+
+```json
+{
+  "diagnostic_findings": {
+    "condition": { "status": "stated", "value": "Portal masih tidak dapat dibuka", "evidence_quote": "Portal masih tidak dapat dibuka" },
+    "frequency": { "status": "not_stated" },
+    "impact": { "status": "not_stated" },
+    "reason": { "status": "not_stated" },
+    "resolution_status": { "status": "not_stated" }
+  },
+  "finding_relationship": {
+    "type": "confirmed",
+    "evidence_quote": "Portal masih tidak dapat dibuka"
+  }
+}
+```
+
+Use `stated` only when the source explicitly supports a value and quote. Use `not_stated` when the respondent does not provide the detail. Relationship annotations must be reviewed against the initial approved finding; for all types except `not_confirmed`, annotate the exact source quote that supports the relationship. Keep a separate adjudication log for annotator decisions.
 
 Evidence offsets are zero-based JavaScript UTF-16 offsets with an exclusive end index, measured against the unchanged original text. Do not calculate offsets against normalized or privacy-redacted text. Prediction files must contain exactly the same unique feedback IDs as the gold test file.
 
@@ -71,7 +93,13 @@ The exported file can then be passed to the evaluator:
 npm run evaluate:student-2 -- --train apps/api/src/student-feedback-intelligence/datasets/v1/train.jsonl --test apps/api/src/student-feedback-intelligence/datasets/v1/gold-development.jsonl --predictions student-2-predictions.jsonl --out student-2-pipeline-evaluation.json
 ```
 
+The exporter now includes stored `diagnostic_findings` and `finding_relationship` proposals. Diagnostic-only follow-up rows with no aspect mentions are exported with `sentiment: null` and empty aspect/reason arrays; no neutral sentiment is fabricated. The evaluator compares only dimensions and relationship labels present in the gold file, and treats missing predictions as errors. Stated diagnostic values use normalized strict exact string matching, not semantic similarity. Evidence quote agreement and source-substring validity are reported separately.
+
 The exporter preserves multiple finding memberships per feedback record. Because the current gold annotations assign only one group ID per comment, the evaluator deliberately omits partition-based consolidation metrics when predictions contain overlapping memberships rather than reporting a misleading score. A multi-membership gold annotation scheme would be needed for a valid overlap-aware consolidation score.
+
+## Follow-up metric interpretation
+
+Diagnostic status and relationship type use classification accuracy, macro-F1, confusion matrices and per-class support. Stated diagnostic values use normalized strict exact string match (Unicode normalization, lowercase and whitespace collapse); this is a strict reproducible measure, not a semantic similarity judgment. Evidence quotes are scored for exact agreement separately from whether the predicted quote is an exact substring of the original response. A valid source substring still requires human review to decide whether it semantically supports the label. Unannotated dimensions are omitted; they are never treated as `not_stated`.
 
 ## Interpreting evidence metrics
 
