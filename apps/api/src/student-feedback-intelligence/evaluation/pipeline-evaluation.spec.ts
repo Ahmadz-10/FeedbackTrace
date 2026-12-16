@@ -79,7 +79,7 @@ describe('Student 2 pipeline evaluation', () => {
   it('compares sentiment, multi-aspect, reason, evidence, grouping, singleton and minority annotations', () => {
     const result = evaluateStudentFeedbackIntelligencePipeline(gold, predictions);
     expect(result.records).toBe(3);
-    expect(result.sentiment.accuracy).toBe(1);
+    expect(result.sentiment?.accuracy).toBe(1);
     expect(result.aspects.microF1).toBe(1);
     expect(result.reasons?.microF1).toBe(1);
     expect(result.evidence.validity.validRate).toBe(1);
