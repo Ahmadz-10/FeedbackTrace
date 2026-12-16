@@ -63,9 +63,26 @@ describe('Student 2 prediction export', () => {
     expect(row.minority_feedback_ids).toEqual(['S2-002']);
   });
 
-  it('rejects records without a successful analysis or without mentions', () => {
+  it('rejects records without successful analysis but exports diagnostic-only follow-up rows', () => {
     expect(() => buildStudent2PredictionRows([{ ...record, analysis: null }])).toThrow(/successful analysis/);
-    expect(() => buildStudent2PredictionRows([{ ...record, analysis: { status: 'analyzed', aspectMentions: [] } }])).toThrow(/no aspect mentions/);
+    const [row] = buildStudent2PredictionRows([{
+      ...record,
+      analysis: {
+        status: 'analyzed',
+        aspectMentions: [],
+        diagnosticFindings: {
+          condition: { status: 'stated', value: 'Portal tidak dapat dibuka', evidenceQuote: 'Portal tidak dapat dibuka' },
+          frequency: { status: 'not_stated' },
+        },
+        findingRelationship: { type: 'confirmed', explanation: 'The issue is explicitly repeated.', evidenceQuote: 'Portal tidak dapat dibuka' },
+      },
+    }]);
+    expect(row.sentiment).toBeNull();
+    expect(row.aspects).toEqual([]);
+    expect(row.diagnostic_findings?.condition).toMatchObject({
+      status: 'stated', value: 'Portal tidak dapat dibuka', evidence_quote: 'Portal tidak dapat dibuka',
+    });
+    expect(row.finding_relationship).toMatchObject({ type: 'confirmed', evidence_quote: 'Portal tidak dapat dibuka' });
   });
 
   it('requires exact IDs and unchanged source text against the gold set', () => {
