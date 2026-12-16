@@ -1,7 +1,6 @@
 import dotenv from 'dotenv';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { PrismaConfig } from 'prisma';
 
 const configDirectory = path.dirname(fileURLToPath(import.meta.url));
 const envPath = path.resolve(configDirectory, '../../.env');
@@ -18,4 +17,4 @@ export default {
   schema: 'prisma/schema.prisma',
   migrations: { path: 'prisma/migrations' },
   datasource: { url: databaseUrl },
-} satisfies PrismaConfig;
+};
