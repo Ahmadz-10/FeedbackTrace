@@ -6,7 +6,7 @@
 
 **Audit date:** 16 December 2026  
 **Baseline audited commit:** `fc62e562462524f1c65886e12981bb7a6c7f58c1`  
-**Latest Student 2 evaluation-tooling commit:** `d8f88dd30c3bd3a977af159489b132f50193eed7`
+**Subsequent Student 2 commits:** The evaluation exporter, follow-up metrics, gold-annotation validation, regression tests, and annotation guide were added after this baseline audit; see the current branch history for the latest revision.
 
 ## Executive status
 
