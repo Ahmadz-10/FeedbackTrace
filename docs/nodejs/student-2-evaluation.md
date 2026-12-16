@@ -71,7 +71,7 @@ From the repository root:
 npm run evaluate:student-2 -- --train apps/api/src/student-feedback-intelligence/datasets/v1/train.jsonl --test apps/api/src/student-feedback-intelligence/datasets/v1/gold-development.jsonl --out student-2-development-evaluation.json
 ```
 
-This runs the TF-IDF sentiment and keyword-aspect baselines against the adjudicated development labels. It does not invoke the live LLM pipeline. To evaluate saved pipeline predictions as well, supply a `--predictions <predictions.jsonl>` file with exactly the same feedback IDs as the gold file. The evaluator's optional pipeline metrics are reported only when those predictions are supplied.
+This runs the TF-IDF sentiment and keyword-aspect baselines against the adjudicated development labels. Training rows must have sentiment labels. Test rows without sentiment (for example, diagnostic-only follow-up gold rows) are still evaluated for aspects, evidence and follow-up fields; the sentiment baseline metric is reported as `null` when no test sentiment labels are available. It does not invoke the live LLM pipeline. To evaluate saved pipeline predictions as well, supply a `--predictions <predictions.jsonl>` file with exactly the same feedback IDs as the gold file. The evaluator's optional pipeline metrics are reported only when those predictions are supplied.
 
 The evaluator source is under `apps/api/src/student-feedback-intelligence/evaluation/`; the API package also exposes the `evaluate` script for direct invocation from the API workspace.
 
