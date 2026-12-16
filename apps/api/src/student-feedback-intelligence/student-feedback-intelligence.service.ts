@@ -18,6 +18,8 @@ import { buildProblemIdentification, type ProblemIdentificationFinding } from '.
 import { buildFollowUpAssessment, type FollowUpAssessmentFinding, type FollowUpAssessmentRecord } from './follow-up-assessment.js';
 import { buildIntegratedAssessment } from './integrated-assessment.js';
 import type { StudentFeedbackIntelligenceBatchQueryDto, StudentFeedbackIntelligenceFindingQueryDto } from './student-feedback-intelligence.query.dto.js';
+import { GroqService } from '../shared/groq.service.js';
+import { actionCenterAiSummarySchema, buildActionCenterItems, buildActionCenterNarrative, type ActionCenterFindingInput } from './action-center.js';
 
 @Injectable()
 export class StudentFeedbackIntelligenceService {
@@ -25,6 +27,7 @@ export class StudentFeedbackIntelligenceService {
     private readonly prisma: PrismaService,
     private readonly analysis: StudentFeedbackIntelligenceAnalysisService,
     @InjectQueue('student-feedback-intelligence-analysis') private readonly queue: Queue,
+    private readonly groq: GroqService,
   ) {}
 
   async importCsv(buffer: Buffer, filename: string, body: ImportBatchDto, userId: number) {
@@ -372,6 +375,134 @@ export class StudentFeedbackIntelligenceService {
       this.prisma.consolidatedFinding.count({ where }),
     ]);
     return { items, page, pageSize, total, totalPages: Math.ceil(total / pageSize) };
+  }
+
+
+  async getActionCenter() {
+    const [totalBatches, totalFeedback, analyzedFeedback, skippedFeedback, failedFeedback, pendingReview, activeBatches, rawFindings, topAspectRows] = await Promise.all([
+      this.prisma.feedbackBatch.count(),
+      this.prisma.feedbackRecord.count(),
+      this.prisma.feedbackAnalysis.count({ where: { status: 'analyzed' } }),
+      this.prisma.feedbackAnalysis.count({ where: { status: 'skipped' } }),
+      this.prisma.feedbackAnalysis.count({ where: { status: 'failed' } }),
+      this.prisma.consolidatedFinding.count({ where: { reviewStatus: 'pending_review' } }),
+      this.prisma.feedbackBatch.count({ where: { status: { in: ['queueing', 'pending', 'processing'] } } }),
+      this.prisma.consolidatedFinding.findMany({
+        orderBy: [{ reviewStatus: 'asc' }, { uniqueFeedbackCount: 'desc' }, { createdAt: 'desc' }],
+        take: 500,
+        include: {
+          batch: { select: { batchCode: true, title: true } },
+          feedbackLinks: {
+            take: 100,
+            include: {
+              feedbackRecord: {
+                select: {
+                  feedbackId: true,
+                  analysis: {
+                    select: {
+                      aspectMentions: {
+                        select: {
+                          aspectCode: true,
+                          evidence: { select: { quote: true, status: true } },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      }),
+      this.prisma.feedbackAspectMention.groupBy({
+        by: ['aspectCode'],
+        _count: { _all: true },
+        orderBy: { _count: { aspectCode: 'desc' } },
+        take: 6,
+      }),
+    ]);
+
+    const allItems = buildActionCenterItems(rawFindings as unknown as ActionCenterFindingInput[]);
+    const actionItems = allItems
+      .filter((item) => item.decision !== 'monitor')
+      .sort((a, b) => {
+        const rank = { staff_review: 0, minority_review: 1, follow_up: 2, monitor: 3 };
+        return rank[a.decision] - rank[b.decision] || b.uniqueFeedbackCount - a.uniqueFeedbackCount;
+      });
+    const themes = topAspectRows.map((row) => ({ aspectCode: row.aspectCode, count: row._count._all }));
+    const statistics = {
+      totalBatches, totalFeedback, analyzedFeedback, skippedFeedback, failedFeedback,
+      totalFindings: allItems.length, pendingReview,
+      actionCandidates: actionItems.length,
+      minorityFindings: allItems.filter((item) => item.minorityFinding).length,
+      activeBatches,
+    };
+    return {
+      generatedAt: new Date().toISOString(),
+      statistics,
+      topThemes: themes,
+      summary: buildActionCenterNarrative({
+        totalBatches, totalFeedback, totalFindings: allItems.length,
+        actionCandidates: actionItems.length,
+        minorityFindings: statistics.minorityFindings,
+        themes,
+      }),
+      items: actionItems.slice(0, 24),
+    };
+  }
+
+  async generateActionCenterSummary() {
+    const data = await this.getActionCenter();
+    if (!data.statistics.totalFeedback) {
+      throw new BadRequestException('Import and analyze feedback before generating an AI summary.');
+    }
+    const allowedCodes = new Set(data.items.map((item) => item.findingCode));
+    const prompt = [
+      'You are a university Quality Assurance analyst supporting staff decisions.',
+      'Synthesize the supplied aggregate feedback findings. Use only the supplied facts and validated evidence excerpts.',
+      'Do not invent root causes, incidents, responsible units, prevalence, or outcomes.',
+      'Frequency is not impact. Preserve low-frequency and minority findings; do not omit them because they have few reports.',
+      'Distinguish staff review, follow-up survey, operational review, and monitoring.',
+      'Recommendations are advisory. Do not claim that an issue is proven or resolved.',
+      'Return JSON with overallSummary, keyThemes[{label,observation,findingCodes}], recommendedActions[{findingCode,priority,rationale,steps,actionType}], caveats.',
+      'Only reference finding codes present in the supplied findings.',
+    ].join('\\n');
+    const input = {
+      statistics: data.statistics,
+      topThemes: data.topThemes,
+      findings: data.items.map((item) => ({
+        findingCode: item.findingCode,
+        issueTitle: item.issueTitle,
+        issueSummary: item.issueSummary,
+        aspectCode: item.aspectCode,
+        findingType: item.findingType,
+        reviewStatus: item.reviewStatus,
+        uniqueFeedbackCount: item.uniqueFeedbackCount,
+        minorityFinding: item.minorityFinding,
+        rationale: item.rationale,
+        evidenceQuotes: item.evidenceQuotes,
+        suggestedActions: item.suggestedActions,
+      })),
+    };
+    const response = await this.groq.completeJson(prompt, JSON.stringify(input));
+    let parsed: unknown;
+    try { parsed = JSON.parse(response.content); }
+    catch { throw new ServiceUnavailableException('AI summary returned invalid JSON. Try again.'); }
+    const validated = actionCenterAiSummarySchema.safeParse(parsed);
+    if (!validated.success) {
+      throw new ServiceUnavailableException('AI summary did not match the required schema. Try again.');
+    }
+    return {
+      ...validated.data,
+      keyThemes: validated.data.keyThemes.map((theme) => ({
+        ...theme,
+        findingCodes: theme.findingCodes.filter((code) => allowedCodes.has(code)),
+      })),
+      recommendedActions: validated.data.recommendedActions.filter((action) => allowedCodes.has(action.findingCode)),
+      modelId: response.modelId,
+      promptVersion: 'action-center-v1',
+      generatedAt: new Date().toISOString(),
+    };
   }
 
   async getOverview() {
