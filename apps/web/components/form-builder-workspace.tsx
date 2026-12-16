@@ -4,27 +4,27 @@ import type { Language } from '@/lib/i18n';
 
 export function FormBuilderWorkspace({ language }: { language: Language }) {
   const copy = language === 'id' ? {
-    eyebrow: 'STUDENT 1 · ADAPTIVE FORM GENERATION',
-    title: 'Adaptive Feedback Forms',
-    description: 'Ruang kerja untuk membuat formulir umum dan pertanyaan diagnostik lanjutan berdasarkan temuan yang telah disetujui.',
-    noticeTitle: 'Form generation module is a development scaffold',
-    notice: 'Pembuatan formulir dengan AI, publikasi, segmentasi responden, dan distribusi belum diaktifkan. Halaman ini menetapkan struktur kerja Student 1 dan akan dihubungkan melalui kontrak bersama.',
-    initial: 'Form 1 · Initial Survey',
-    initialDescription: 'Satu formulir umum untuk mengumpulkan skor dan komentar terbuka tentang pengalaman layanan.',
-    followup: 'Form 2 · Adaptive Follow-up',
-    followupDescription: 'Maksimal tiga formulir diagnostik yang dibuat berdasarkan masalah dan kelompok responden yang relevan.',
-    groups: 'Respondent Groups',
-    groupsDescription: 'Kriteria kelompok diusulkan dari temuan, kemudian diperiksa oleh aturan sistem dan admin.',
-    affected: 'Affected Students',
+    eyebrow: 'MAHASISWA 1 · PEMBUATAN FORMULIR ADAPTIF',
+    title: 'Formulir Masukan Adaptif',
+    description: 'Ruang kerja untuk membuat formulir umum dan pertanyaan diagnosis lanjutan berdasarkan temuan yang telah disetujui.',
+    noticeTitle: 'Modul pembuatan formulir masih dalam tahap pengembangan',
+    notice: 'Pembuatan formulir dengan AI, publikasi, segmentasi responden, dan distribusi belum diaktifkan. Halaman ini menyiapkan struktur kerja Mahasiswa 1 yang nantinya akan terhubung melalui kontrak bersama.',
+    initial: 'Formulir 1 · Survei Awal',
+    initialDescription: 'Satu formulir umum untuk mengumpulkan penilaian pengalaman layanan dan komentar terbuka.',
+    followup: 'Formulir 2 · Pendalaman Lanjutan',
+    followupDescription: 'Maksimal tiga formulir diagnosis yang dibuat berdasarkan masalah dan kelompok responden yang relevan.',
+    groups: 'Kelompok Responden',
+    groupsDescription: 'Kelompok diusulkan berdasarkan temuan, kemudian diperiksa menggunakan aturan sistem dan persetujuan staf.',
+    affected: 'Mahasiswa Terdampak',
     affectedDescription: 'Mengalami masalah layanan secara langsung.',
-    unaffected: 'Unaffected Users',
+    unaffected: 'Pengguna Tidak Terdampak',
     unaffectedDescription: 'Menggunakan layanan yang sama tetapi tidak mengalami masalah.',
-    potentially: 'Potentially Affected Students',
-    potentiallyDescription: 'Memiliki konteks penggunaan yang relevan dan berpotensi terdampak.',
-    resolved: 'Previously Resolved Cases',
-    resolvedDescription: 'Pernah mengalami masalah yang telah diselesaikan.',
-    pending: 'Planned · Not connected',
-    constraints: 'Demo scope: 1 Form 1 · up to 3 follow-up forms · 3–4 respondent groups.'
+    potentially: 'Mahasiswa yang Berpotensi Terdampak',
+    potentiallyDescription: 'Memiliki konteks penggunaan yang relevan dan mungkin terdampak.',
+    resolved: 'Kasus yang Pernah Diselesaikan',
+    resolvedDescription: 'Pernah mengalami masalah yang sudah diselesaikan.',
+    pending: 'Direncanakan · Belum Terhubung',
+    constraints: 'Cakupan demo: 1 Formulir 1 · maksimal 3 formulir lanjutan · 3–4 kelompok responden.'
   } : {
     eyebrow: 'STUDENT 1 · ADAPTIVE FORM GENERATION',
     title: 'Adaptive Feedback Forms',
@@ -67,7 +67,7 @@ export function FormBuilderWorkspace({ language }: { language: Language }) {
         <header><h2>{copy.initial}</h2></header>
         <div className="panel-content">
           <p>{copy.initialDescription}</p>
-          <div className="taskb-gate-item"><span className="status pending">{copy.pending}</span><b>General service experience</b><small>Indicators, rating scale and open-text prompts will be defined in Segment 1.</small></div>
+          <div className="taskb-gate-item"><span className="status pending">{copy.pending}</span><b>Pengalaman layanan umum</b><small>Indikator, skala penilaian, dan pertanyaan terbuka akan ditentukan pada Segmen 1.</small></div>
         </div>
       </section>
       <section className="panel">
@@ -75,7 +75,7 @@ export function FormBuilderWorkspace({ language }: { language: Language }) {
         <div className="panel-content">
           <p>{copy.followupDescription}</p>
           <div className="taskb-gate-grid">
-            {['Form 2A', 'Form 2B', 'Form 2C'].map((form) => <div className="taskb-gate-item" key={form}><span className="status pending">{copy.pending}</span><b>{form}</b><small>Diagnostic form placeholder</small></div>)}
+            {['Formulir 2A', 'Formulir 2B', 'Formulir 2C'].map((form) => <div className="taskb-gate-item" key={form}><span className="status pending">{copy.pending}</span><b>{form}</b><small>Contoh struktur formulir diagnosis</small></div>)}
           </div>
         </div>
       </section>
