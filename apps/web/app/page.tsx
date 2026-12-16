@@ -183,7 +183,7 @@ function BrandGlyph() {
 
 export default function HomePage() {
   const [token, setTokenState] = useState<string | null>(null);
-  const [language, setLanguage] = useState<Language>('en');
+  const [language, setLanguage] = useState<Language>('id');
   const [user, setUser] = useState<User | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -529,11 +529,11 @@ export default function HomePage() {
     </main>;
   }
 
-  const pageTitle = page === 'overview' ? 'Dashboard Overview'
-    : page === 'forms' ? 'Adaptive Forms'
-    : page === 'batches' ? 'Feedback Batches'
-    : page === 'findings' ? 'Findings & Evidence'
-    : 'Batch Details';
+  const pageTitle = page === 'overview' ? t('dashboard')
+    : page === 'forms' ? t('adaptiveForms')
+    : page === 'batches' ? t('feedbackBatches')
+    : page === 'findings' ? t('feedbackAnalysis')
+    : t('batchDetails');
 
   const sentimentTotals = (actionCenter?.sentimentDistribution ?? []).reduce((totals, item) => {
     const key = item.sentiment.toLowerCase();
@@ -566,7 +566,7 @@ export default function HomePage() {
         <button key={item} className={'nav-item ' + (page === item || (item === 'batches' && page === 'batch-detail') ? 'active' : '')}
           onClick={() => { setPage(item); setSelectedFinding(null); setSelectedBatch(null); }}>
           {item === 'forms' ? t('adaptiveForms') :
-            ({ overview: 'Dashboard Overview', batches: 'Feedback Batches', findings: 'Findings & Evidence' } as const)[item]}
+            ({ overview: t('dashboard'), batches: t('feedbackBatches'), findings: t('feedbackAnalysis') } as const)[item]}
         </button>)}
 
       <div className="sidebar-note"><span className="sidebar-note-dot" /><div><b>FeedbackTrace AI</b><small>{t('evidenceLedImprovement')}</small></div></div>
