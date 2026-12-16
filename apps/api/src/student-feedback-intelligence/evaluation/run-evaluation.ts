@@ -7,6 +7,31 @@ import { TfidfLogisticRegression } from './tfidf-sentiment-baseline.js';
 import { evaluateStudentFeedbackIntelligencePipeline } from './pipeline-evaluation.js';
 
 const sentimentSchema = z.enum(['positive', 'negative', 'neutral', 'mixed']);
+
+const diagnosticAnnotationSchema = z.object({
+  status: z.enum(['stated', 'not_stated']),
+  value: z.string().nullable().optional(),
+  evidence_quote: z.string().nullable().optional(),
+}).superRefine((value, ctx) => {
+  if (value.status === 'stated' && !value.value?.trim()) {
+    ctx.addIssue({ code: 'custom', message: 'A stated diagnostic requires a non-empty value.' });
+  }
+  if (value.status === 'not_stated' && (value.value?.trim() || value.evidence_quote?.trim())) {
+    ctx.addIssue({ code: 'custom', message: 'A not_stated diagnostic must not contain a value or evidence quote.' });
+  }
+});
+const diagnosticFindingsSchema = z.object({
+  condition: diagnosticAnnotationSchema.optional(),
+  frequency: diagnosticAnnotationSchema.optional(),
+  impact: diagnosticAnnotationSchema.optional(),
+  reason: diagnosticAnnotationSchema.optional(),
+  resolution_status: diagnosticAnnotationSchema.optional(),
+});
+const relationshipAnnotationSchema = z.object({
+  type: z.enum(['confirmed', 'expanded', 'contradicted', 'resolved', 'not_confirmed', 'new']),
+  explanation: z.string().optional(),
+  evidence_quote: z.string().nullable().optional(),
+});
 const rowSchema = z.object({
   feedback_id: z.string().trim().min(1).max(100),
   text: z.string().trim().min(1).max(20000),
@@ -25,18 +50,8 @@ const rowSchema = z.object({
   reference_feedback_ids: z.array(z.string().min(1)).optional(),
   single_feedback_support: z.boolean().optional(),
   minority_feedback_ids: z.array(z.string().min(1)).optional(),
-  diagnostic_findings: z.object({
-    condition: z.object({ status: z.enum(['stated', 'not_stated']), value: z.string().nullable().optional(), evidence_quote: z.string().nullable().optional() }).optional(),
-    frequency: z.object({ status: z.enum(['stated', 'not_stated']), value: z.string().nullable().optional(), evidence_quote: z.string().nullable().optional() }).optional(),
-    impact: z.object({ status: z.enum(['stated', 'not_stated']), value: z.string().nullable().optional(), evidence_quote: z.string().nullable().optional() }).optional(),
-    reason: z.object({ status: z.enum(['stated', 'not_stated']), value: z.string().nullable().optional(), evidence_quote: z.string().nullable().optional() }).optional(),
-    resolution_status: z.object({ status: z.enum(['stated', 'not_stated']), value: z.string().nullable().optional(), evidence_quote: z.string().nullable().optional() }).optional(),
-  }).optional(),
-  finding_relationship: z.object({
-    type: z.enum(['confirmed', 'expanded', 'contradicted', 'resolved', 'not_confirmed', 'new']),
-    explanation: z.string().optional(),
-    evidence_quote: z.string().nullable().optional(),
-  }).nullable().optional(),
+  diagnostic_findings: diagnosticFindingsSchema.optional(),
+  finding_relationship: relationshipAnnotationSchema.nullable().optional(),
 });
 
 export type LabeledFeedback = z.infer<typeof rowSchema>;
@@ -113,6 +128,27 @@ export function evaluateStudentFeedbackIntelligenceBaselines(trainingRows: Label
   };
 }
 
+export function validateFollowUpGoldAnnotations(rows: LabeledFeedback[], datasetLabel = 'Gold'): void {
+  for (const row of rows) {
+    for (const [dimension, value] of Object.entries(row.diagnostic_findings ?? {})) {
+      if (!value) continue;
+      if (value.status === 'stated' && (!value.value?.trim() || !value.evidence_quote?.trim())) {
+        throw new Error(datasetLabel + ' follow-up annotation for ' + row.feedback_id + '.' + dimension +
+          ' is stated but is missing its value or exact evidence_quote.');
+      }
+      if (value.status === 'not_stated' && (value.value?.trim() || value.evidence_quote?.trim())) {
+        throw new Error(datasetLabel + ' follow-up annotation for ' + row.feedback_id + '.' + dimension +
+          ' is not_stated but contains a value or evidence_quote.');
+      }
+    }
+    const relationship = row.finding_relationship;
+    if (relationship && relationship.type !== 'not_confirmed' && !relationship.evidence_quote?.trim()) {
+      throw new Error(datasetLabel + ' finding relationship for ' + row.feedback_id +
+        ' requires an exact evidence_quote unless its type is not_confirmed.');
+    }
+  }
+}
+
 async function readJsonl(path: string): Promise<LabeledFeedback[]> {
   const content = await readFile(path, 'utf8');
   const lines = content.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
@@ -147,6 +183,7 @@ async function main() {
   }
 
   const [trainingRows, testRows] = await Promise.all([readJsonl(trainPath), readJsonl(testPath)]);
+  validateFollowUpGoldAnnotations(testRows, 'Gold test dataset');
   const predictions = predictionsPath ? await readJsonl(predictionsPath) : null;
   const report = {
     evaluatedAt: new Date().toISOString(),
