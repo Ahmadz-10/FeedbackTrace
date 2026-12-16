@@ -3,11 +3,12 @@ import { classificationMetrics } from './metrics.js';
 import { evaluateEvidenceAndReferences } from './evidence-eval.js';
 import { multiLabelMetrics } from './multi-label-metrics.js';
 import { pairwiseConsolidationMetrics, retentionMetrics } from './consolidation-eval.js';
+import { evaluateFollowUpAnnotations } from './follow-up-evaluation.js';
 
 export interface PipelineEvaluationRow {
   feedback_id: string;
   text: string;
-  sentiment: 'positive' | 'negative' | 'neutral' | 'mixed';
+  sentiment?: 'positive' | 'negative' | 'neutral' | 'mixed' | null;
   aspects: string[];
   reason_categories?: string[];
   evidence_quotes?: string[];
@@ -18,13 +19,21 @@ export interface PipelineEvaluationRow {
   reference_feedback_ids?: string[];
   single_feedback_support?: boolean;
   minority_feedback_ids?: string[];
+  diagnostic_findings?: Record<string, {
+    status: 'stated' | 'not_stated';
+    value?: string | null;
+    evidence_quote?: string | null;
+  }>;
+  finding_relationship?: {
+    type: 'confirmed' | 'expanded' | 'contradicted' | 'resolved' | 'not_confirmed' | 'new';
+    evidence_quote?: string | null;
+  } | null;
 }
 
 function assertUniqueIds(rows: readonly PipelineEvaluationRow[], label: string): void {
   const ids = rows.map((row) => row.feedback_id);
   if (new Set(ids).size !== ids.length) throw new Error(label + ' feedback_id values must be unique.');
 }
-
 
 function groupRows(rows: readonly PipelineEvaluationRow[]): string[][] | null {
   // Gold currently contains one adjudicated group ID per feedback record.
@@ -45,8 +54,7 @@ function groupRows(rows: readonly PipelineEvaluationRow[]): string[][] | null {
 
 /**
  * Compares one pipeline prediction row per gold feedback row. No evaluation
- * scores are inferred when optional annotations (reason, evidence, grouping)
- * are missing from the supplied gold file.
+ * scores are inferred when optional annotations are absent from the gold file.
  */
 export function evaluateStudentFeedbackIntelligencePipeline(
   goldRows: PipelineEvaluationRow[],
@@ -64,11 +72,16 @@ export function evaluateStudentFeedbackIntelligencePipeline(
   }
 
   const aligned = goldRows.map((row) => predictions.get(row.feedback_id)!);
-  const sentiment = classificationMetrics(
-    goldRows.map((row) => row.sentiment),
-    aligned.map((row) => row.sentiment),
-    ['positive', 'negative', 'neutral', 'mixed'],
-  );
+  const sentimentRows = goldRows
+    .map((row, index) => ({ gold: row, prediction: aligned[index] }))
+    .filter((pair) => pair.gold.sentiment !== undefined && pair.gold.sentiment !== null);
+  const sentiment = sentimentRows.length
+    ? classificationMetrics(
+        sentimentRows.map((pair) => pair.gold.sentiment!),
+        sentimentRows.map((pair) => pair.prediction.sentiment ?? '__missing_prediction__'),
+        ['positive', 'negative', 'neutral', 'mixed'],
+      )
+    : null;
   const aspects = multiLabelMetrics(
     goldRows.map((row) => row.aspects),
     aligned.map((row) => row.aspects),
@@ -85,7 +98,7 @@ export function evaluateStudentFeedbackIntelligencePipeline(
     : null;
 
   const evidenceEvaluation = evaluateEvidenceAndReferences(goldRows, aligned);
-
+  const followUp = evaluateFollowUpAnnotations(goldRows, aligned);
 
   const expectedGroups = groupRows(goldRows);
   const predictedGroups = groupRows(aligned);
@@ -107,17 +120,18 @@ export function evaluateStudentFeedbackIntelligencePipeline(
 
   return {
     records: goldRows.length,
-    sentiment: {
+    sentiment: sentiment ? {
       accuracy: sentiment.accuracy,
       macroF1: sentiment.macroF1,
       microF1: sentiment.microF1,
       confusionMatrix: sentiment.confusionMatrix,
       perClass: sentiment.perClass,
-    },
+    } : null,
     aspects,
     reasons,
     evidence: { validity: evidenceEvaluation.validity, exactMatch: evidenceEvaluation.exactMatch },
     referenceIntegrity: evidenceEvaluation.references,
+    followUp,
     consolidation,
     singleFeedbackRetention,
     minorityRetention,
