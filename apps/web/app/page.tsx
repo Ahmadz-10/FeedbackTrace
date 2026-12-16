@@ -5,6 +5,8 @@ import { api, getToken, setToken } from '@/lib/api';
 import { formatTranslation, translate, translateToken, type Language, type TranslationKey } from '@/lib/i18n';
 import { BatchTable, FindingTable, Pagination, Panel, Stat } from '@/components/student-feedback-intelligence-workspace';
 import { FormBuilderWorkspace } from '@/components/form-builder-workspace';
+import { ActionCenterPanel, type ActionCenterData } from '@/components/action-center-panel';
+import type { ActionCenterAiSummary } from '@/types/action-center';
 
 type User = { id: number; name: string; email: string; role: string };
 type PageResponse<T> = { items: T[]; page: number; pageSize: number; total: number; totalPages: number };
@@ -189,6 +191,9 @@ export default function HomePage() {
   const [batches, setBatches] = useState<Batch[]>([]);
   const [findings, setFindings] = useState<Finding[]>([]);
   const [overviewStats, setOverviewStats] = useState<WorkspaceStats>({ batches: 0, feedbackRecords: 0, findings: 0, pendingReview: 0, activeBatches: 0 });
+  const [actionCenter, setActionCenter] = useState<ActionCenterData | null>(null);
+  const [actionCenterSummary, setActionCenterSummary] = useState<ActionCenterAiSummary | null>(null);
+  const [actionCenterLoading, setActionCenterLoading] = useState(false);
   const [batchSearch, setBatchSearch] = useState('');
   const [batchStatus, setBatchStatus] = useState('');
   const [batchPage, setBatchPage] = useState(1);
@@ -236,10 +241,11 @@ export default function HomePage() {
     if (findingSearch.trim()) findingParams.set('search', findingSearch.trim());
     if (findingStatus) findingParams.set('reviewStatus', findingStatus);
     if (findingAspect.trim()) findingParams.set('aspectCode', findingAspect.trim());
-    const [batchResult, findingResult, summary] = await Promise.all([
+    const [batchResult, findingResult, summary, actionCenterResult] = await Promise.all([
       api<PageResponse<Batch>>('/api/v1/feedback-intelligence/batches?' + batchParams.toString()),
       api<PageResponse<Finding>>('/api/v1/feedback-intelligence/findings?' + findingParams.toString()),
       api<WorkspaceStats>('/api/v1/feedback-intelligence/overview'),
+      api<ActionCenterData>('/api/v1/feedback-intelligence/action-center'),
     ]);
     setBatches(batchResult.items);
     setBatchPage(batchResult.page);
@@ -250,6 +256,7 @@ export default function HomePage() {
     setFindingTotalPages(findingResult.totalPages);
     setFindingTotal(findingResult.total);
     setOverviewStats(summary);
+    setActionCenter(actionCenterResult);
   }
 
 
@@ -340,6 +347,24 @@ export default function HomePage() {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('unableToLoadBatch'));
     } finally { setLoading(false); }
+  }
+
+
+  async function generateActionCenterSummary() {
+    setActionCenterLoading(true);
+    setError('');
+    try {
+      const summary = await api<ActionCenterAiSummary>('/api/v1/feedback-intelligence/action-center/summarize', { method: 'POST' });
+      setActionCenterSummary(summary);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : tb('Unable to generate AI summary.', 'Tidak dapat membuat rangkuman AI.'));
+    } finally {
+      setActionCenterLoading(false);
+    }
+  }
+
+  async function openActionCenterFinding(finding: import('@/types/action-center').ActionCenterItem) {
+    await openFinding({ findingCode: finding.findingCode } as Finding);
   }
 
   async function openFinding(finding: Finding) {
@@ -575,6 +600,9 @@ export default function HomePage() {
             <Stat label={t('consolidatedFindings')} value={stats.findings} />
             <Stat label={t('awaitingStaffReview')} value={stats.pendingReview} />
           </div>
+
+          <ActionCenterPanel data={actionCenter} summary={actionCenterSummary} loading={actionCenterLoading}
+            onGenerateSummary={() => void generateActionCenterSummary()} onOpenFinding={(finding) => void openActionCenterFinding(finding)} language={language} />
 
           <div className="analytics-grid">
             <section className="analytics-card">
