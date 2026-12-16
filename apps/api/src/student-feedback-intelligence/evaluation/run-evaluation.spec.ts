@@ -23,6 +23,22 @@ describe('Student 2 repeatable baseline evaluation', () => {
     expect(result.keywordAspect.exactMatchRate).toBeLessThanOrEqual(1);
   });
 
+  it('omits baseline sentiment metrics for diagnostic-only gold rows without sentiment labels', () => {
+    const diagnosticOnlyTest: LabeledFeedback[] = [{
+      feedback_id: 'FU-1',
+      text: 'Portal masih tidak dapat dibuka.',
+      sentiment: null,
+      aspects: [],
+      diagnostic_findings: {
+        condition: { status: 'stated', value: 'Portal masih tidak dapat dibuka', evidence_quote: 'Portal masih tidak dapat dibuka' },
+      },
+    }];
+    const result = evaluateStudentFeedbackIntelligenceBaselines(training, diagnosticOnlyTest);
+    expect(result.testRecords).toBe(1);
+    expect(result.sentiment).toBeNull();
+    expect(result.keywordAspect.perAspect).toHaveLength(10);
+  });
+
   it('rejects overlapping train and test sample IDs', () => {
     expect(() => evaluateStudentFeedbackIntelligenceBaselines(training, [training[0]])).toThrow(/same feedback_id/);
   });
