@@ -379,7 +379,7 @@ export class StudentFeedbackIntelligenceService {
 
 
   async getActionCenter() {
-    const [totalBatches, totalFeedback, analyzedFeedback, skippedFeedback, failedFeedback, pendingReview, activeBatches, rawFindings, topAspectRows] = await Promise.all([
+    const [totalBatches, totalFeedback, analyzedFeedback, skippedFeedback, failedFeedback, pendingReview, activeBatches, rawFindings, topAspectRows, sentimentRows] = await Promise.all([
       this.prisma.feedbackBatch.count(),
       this.prisma.feedbackRecord.count(),
       this.prisma.feedbackAnalysis.count({ where: { status: 'analyzed' } }),
@@ -420,6 +420,11 @@ export class StudentFeedbackIntelligenceService {
         orderBy: { _count: { aspectCode: 'desc' } },
         take: 6,
       }),
+
+      this.prisma.feedbackAspectMention.groupBy({
+        by: ['sentiment'],
+        _count: { _all: true },
+      }),
     ]);
 
     const allItems = buildActionCenterItems(rawFindings as unknown as ActionCenterFindingInput[]);
@@ -441,6 +446,7 @@ export class StudentFeedbackIntelligenceService {
       generatedAt: new Date().toISOString(),
       statistics,
       topThemes: themes,
+      sentimentDistribution: sentimentRows.map((row) => ({ sentiment: row.sentiment, count: row._count._all })),
       summary: buildActionCenterNarrative({
         totalBatches, totalFeedback, totalFindings: allItems.length,
         actionCandidates: actionItems.length,
