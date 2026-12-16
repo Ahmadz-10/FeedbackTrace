@@ -599,9 +599,6 @@ export default function HomePage() {
             <Stat label={t('awaitingStaffReview')} value={stats.pendingReview} />
           </div>
 
-          <ActionCenterPanel data={actionCenter} summary={actionCenterSummary} loading={actionCenterLoading}
-            onGenerateSummary={() => void generateActionCenterSummary()} onOpenFinding={(finding) => void openActionCenterFinding(finding)} language={language} />
-
           <div className="analytics-grid">
             <section className="analytics-card">
               <header><div><p className="eyebrow">{t('sentimentOverview')}</p><h2>{t('studentSentiment')}</h2></div><span className="chart-context">{tb('Whole archive', 'Seluruh arsip')}</span></header>
@@ -614,6 +611,7 @@ export default function HomePage() {
                   <div><i className="legend-dot mixed" /><span>{tb('Mixed', 'Campuran')}</span><b>{sentimentTotals.mixed.toLocaleString()}</b></div>
                 </div>
               </div>
+              {sentimentTotal === 0 && <p className="empty-chart">{tb('No sentiment classifications yet. Check the analysis coverage above before interpreting this chart.', 'Belum ada klasifikasi sentimen. Periksa cakupan analisis sebelum membaca grafik ini.')}</p>}
               <p className="chart-footnote">{tb('Counts are calculated from all AI-classified feedback mentions across the archive, not from the current findings page.', 'Jumlah dihitung dari seluruh aspek feedback yang telah diklasifikasikan AI di semua batch, bukan hanya halaman temuan saat ini.')}</p>
             </section>
             <section className="analytics-card">
@@ -621,10 +619,13 @@ export default function HomePage() {
               {aspectCounts.length ? <div className="aspect-chart">{aspectCounts.map(([label, count]) =>
                 <div className="aspect-bar-row" key={label}>
                   <span title={label}>{label}</span><div className="aspect-track"><div className="aspect-bar" style={{ width: (count / maxAspectCount * 100) + '%' }} /></div><b>{count}</b>
-                </div>)}</div> : <p className="empty-chart">{t('noServiceAspects')}</p>}
+                </div>)}</div> : <p className="empty-chart">{tb('No classified aspects are available yet. The chart will populate after feedback analysis finishes.', 'Belum ada aspek yang berhasil diklasifikasikan. Grafik akan terisi setelah analisis feedback selesai.')}</p>}
               <p className="chart-footnote">{tb('Counts represent classified aspect mentions across all imported feedback.', 'Jumlah menunjukkan aspek yang diklasifikasikan dari seluruh feedback yang diimpor.')}</p>
             </section>
           </div>
+
+          <ActionCenterPanel data={actionCenter} summary={actionCenterSummary} loading={actionCenterLoading}
+            onGenerateSummary={() => void generateActionCenterSummary()} onOpenFinding={(finding) => void openActionCenterFinding(finding)} language={language} />
 
           <div className="overview-section-heading workflow-heading"><div><p className="eyebrow">{t('fromFeedbackToAction')}</p><h2>{t('howItWorks')}</h2></div></div>
           <div className="workflow-grid">
