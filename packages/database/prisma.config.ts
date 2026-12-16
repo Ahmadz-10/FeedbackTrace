@@ -1,13 +1,21 @@
 import dotenv from 'dotenv';
-import { defineConfig, env } from 'prisma/config';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { PrismaConfig } from 'prisma';
 
-dotenv.config({ path: '../../.env' });
+const configDirectory = path.dirname(fileURLToPath(import.meta.url));
+const envPath = path.resolve(configDirectory, '../../.env');
 
-export default defineConfig({
-  experimental: {
-    externalTables: false,
-  },
+dotenv.config({ path: envPath });
+
+const databaseUrl = process.env.DATABASE_URL;
+
+if (!databaseUrl) {
+  throw new Error(`DATABASE_URL is required. Add it to ${envPath}.`);
+}
+
+export default {
   schema: 'prisma/schema.prisma',
   migrations: { path: 'prisma/migrations' },
-  datasource: { url: env('DATABASE_URL') },
-});
+  datasource: { url: databaseUrl },
+} satisfies PrismaConfig;
