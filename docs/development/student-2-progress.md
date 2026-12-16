@@ -2,130 +2,181 @@
 
 **Research component:** Sistem Pengelolaan Umpan Balik untuk Quality Assurance yang Berkesinambungan: Komponen Analisis dan Penilaian Umpan Balik Berbasis Kecerdasan Buatan.
 
-**Branch:** `feature/student-2-feedback-intelligence`
+**Development branch:** `feature/student-2-feedback-intelligence`
 
-## Latest progress update — live development batch tested
+**Audit date:** 16 December 2026  
+**Audited commit:** `fc62e562462524f1c65886e12981bb7a6c7f58c1`
 
-The actual Groq-powered Student 2 analysis pipeline has now been run locally against the 25 adjudicated development comments. The observed batch completed with **25/25 analyzed, 0 failed/skipped, and 14 consolidated findings**. A manual spot-check of the three records visible in the supplied screenshots (S2-SYN-101 to S2-SYN-103) matched the reference aspect, sentiment, reason and evidence annotations. A database-to-JSONL prediction exporter has been implemented and used to compare all 25 live predictions with the adjudicated gold annotations. The prediction and gold files matched exactly by feedback ID and original source text. Pipeline results: sentiment 25/25 exact, reason labels 25/25 exact, aspect sets 21/25 exact (micro F1 91.8%), and evidence quotes 18/29 exact with all 29/29 quotes valid source excerpts.
+## Executive status
 
-The follow-up assessment reported all 25 responses as unlinked. This is expected because the development extraction-test CSV intentionally left `related_finding_code` blank; it tested analysis extraction, not Form 1-to-Form 2 linkage.
+Student 2's core Node.js analysis and assessment features are implemented in the audited commit and have automated regression coverage. This includes initial feedback extraction, evidence validation, finding consolidation and review, problem identification, question-aware follow-up extraction, six finding-relationship labels, respondent-group comparison, and cross-batch assessment.
 
-## Follow-up intelligence expansion — v7 implementation
+The remaining work is primarily **research evaluation and cross-student workflow verification**, not a missing Student 2 core pipeline. The largest integration dependency is Student 1: the current repository still contains a form-builder workspace scaffold, not a working AI form-generation, approval, eligibility, and distribution API. Therefore, a real Form 1 → approved finding → generated Form 2 → follow-up response workflow cannot yet be demonstrated end to end.
 
-**Implementation status: code committed to the Student 2 branch; local build, migration and test execution still need to be run.**
+No new overall completion percentage is assigned in this audit. The earlier 84% estimate was a planning estimate and should not be treated as a measured result.
 
-- **Question-aware extraction:** CSV records can carry exact `question_text` and an optional diagnostic dimension. Follow-up analysis extracts condition, frequency, impact, reason and resolution status with explicit `stated` / `not_stated` values. Stated values require source quotes; absent or unverified evidence is flagged for staff attention.
-- **Finding relationship classification:** linked follow-up comments receive one of six provisional labels: `confirmed`, `expanded`, `contradicted`, `resolved`, `not_confirmed` or `new`. A positive sentiment cannot establish resolution. Staff can accept, reject or reclassify each result, with review history persisted.
-- **Group-impact refinement:** CSV import accepts multiple groups, optional pseudonymous respondent IDs and optional eligible/invited denominators. The assessment reports all four cohorts including zero-response groups, verified unique respondent counts, response coverage only when complete pseudonymous IDs and consistent eligible denominators are available, small-sample warnings and group-level diagnostic value distributions.
-- **Integrated QA assessment:** the existing cross-batch endpoint enriches each compared finding with original issue context, follow-up criteria, initial and follow-up evidence references, group comparisons, minority views, diagnostic summaries and relationship review status.
-- **Compatibility:** all new CSV fields remain optional. Existing comments-only and Form 1 imports continue to use the original aspect/sentiment/reason/evidence pipeline; the existing Form 1 prompt is not given follow-up diagnostic context unless follow-up metadata is present.
+## Evidence checked
 
-**Pending verification:** regenerate Prisma Client, apply the new migration to a development database, run API tests and web/API builds, manually verify a complete Form 1 → approved finding → Form 2 run, and repeat the live evaluation with prompt v7. The prior 25-record measurements above are from the earlier extraction baseline and must not be attributed to v7. The sample-size warning threshold (fewer than five unique respondents) is a descriptive caution, not a significance test. No institutional conclusions should be drawn from synthetic data.
-## Progress at repository restructure
+- The Student 2 branch was inspected at commit `fc62e562`.
+- At the time of audit, `main`, Student 1, and Student 2 pointed to the same commit. The historical archive branch is separate.
+- GitHub Actions run [#429](https://github.com/Ahmadz-10/FeedbackTrace/actions/runs/49492499838), triggered on 15 December 2026 for commit `fc62e562`, completed successfully.
+- The CI workflow runs workspace installation, Node/npm version checks, dependency checks, Prisma generation and migrations, workspace builds, a dashboard smoke test, Student 2 dataset validation, API unit tests, and an evaluation smoke test.
+- CI does **not** call Groq or measure the current prompt's live model accuracy. A passing CI run confirms build and automated test health, not research validity.
 
-<badge>Existing analysis foundation available · two-stage expansion still required</badge>
+## Segment-by-segment audit
 
-The repository contains a Node.js feedback-analysis engine with CSV import, privacy filtering, Groq-based aspect/sentiment/reason extraction, evidence/reference validation, deterministic consolidation, minority-view handling, staff review, synthetic evaluation fixtures, baseline utilities and a bilingual staff dashboard. Student 2 now also has deterministic Problem Identification, approved-finding follow-up links, follow-up group comparison and a cross-batch two-stage assessment view. Remaining work includes a larger human-annotated training/held-out evaluation set, a repeat live evaluation of v7, target-criteria review and direct Student 1 integration, plus a verified end-to-end Form 1-to-Form 2 run. A passing code build is not equivalent to validated research performance.
+### Segment 1 — Dataset and analysis preparation
 
-## Segment checklist
+**Status: Development dataset and structural validation implemented; formal annotation remains incomplete.**
 
-### Segment 1 — Dataset and Analysis Preparation
-**Status: Automated dataset verification passed; annotation materials and human validation deferred to final evaluation**
+Implemented:
+- A 150-record synthetic Indonesian dataset with a 100/25/25 train/development/test split.
+- Respondent-disjoint split validation and a manifest.
+- Taxonomy, sentiment, reason-category, and source-evidence validation.
+- An annotation guide and a 25-row adjudicated development file.
 
-- [x] Initial aspect and reason taxonomies exist in the shared contracts.
-- [x] Sentiment labels include positive, negative, neutral and mixed.
-- [x] Synthetic evaluation fixtures exist.
-- [x] Prepare a 150-record Indonesian synthetic dataset (100 initial, 50 follow-up) for pipeline development; expand to 150–300 distinct comments after annotation review.
-- [x] Create the annotation guide and two-annotator workbook; the guide is in the repository and the adjudicated development workbook has been used to produce the 25-row gold file.
-- [x] Produce adjudicated development ground-truth labels for 25 records; training and held-out test gold labels remain outstanding.
-- [x] Double-annotate and adjudicate the 25-record development subset; annotate training and held-out test subsets before formal research evaluation.
-- [x] Add train/development/test splits (100/25/25) and a respondent-disjoint split manifest with a validator.
-- [ ] Keep real student data out of Git and use it only with permission and anonymization.
+Important dataset finding:
+- `train.jsonl` contains 100 initial-stage records.
+- `development.jsonl` and `test.jsonl` each contain 25 follow-up records.
+- `gold-development.jsonl` aligns with all 25 development feedback IDs and their original text.
+- That gold file labels sentiment, aspects, reason categories, evidence quotes, and finding groups. It does **not** label the five new follow-up diagnostic dimensions or the six finding-relationship types.
 
-**Automated verification passed:** 150 rows, 100/25/25 split, 100 initial + 50 follow-up records, unique feedback/respondent IDs, no split leakage, valid stage/form values, valid taxonomy codes and source-backed evidence quotations. The 25-record development subset has two-annotator adjudicated labels and a gold JSONL file. The wider synthetic training/test labels remain provisional; synthetic adjudicated results are development diagnostics, not evidence of real UMB performance.
+Still required:
+- Create manually reviewed gold labels for follow-up condition, frequency, impact, reason, resolution status, and finding relationship.
+- Complete independent annotation and adjudication for a held-out research test set before making research-performance claims.
+- Use real student feedback only with institutional permission, anonymization, and controlled storage. No real student data should be committed to Git.
 
-### Segment 2 — Initial Feedback Intelligence
-**Status: Core pipeline and automated regression tests implemented; live Groq run and full 25-record comparison completed; prompt refinement is awaiting a repeat live evaluation**
+### Segment 2 — Initial feedback intelligence
 
-- [x] CSV import accepts comment text and can generate missing feedback IDs.
-- [x] Preprocessing preserves source text; privacy filtering runs before LLM submission.
-- [x] Groq-based aspect extraction, aspect-level sentiment and reason extraction are implemented.
-- [x] Batch jobs are processed using BullMQ.
-- [x] Bind response metadata to stage, form ID, respondent group, survey period, service domain and taxonomy version.
-- [x] Extend CSV and orchestration regression tests for rating ranges, alternate scales, stage/form consistency, respondent-group codes, metadata persistence and separation of rating values from text-model input. Existing analysis tests cover multi-aspect, mixed/neutral output, empty text and unknown aspects.
-- [ ] Expand edge-case evaluation with a human-annotated development set, including negation and informal language.
-- [x] Persist optional rating scores and scale bounds alongside comments; display record ratings, rated-response count and normalized mean in batch details; keep numeric ratings out of LLM text payloads.
-- [x] Run and persist a live Groq analysis batch for the 25 adjudicated development records (25 analyzed, 0 failed/skipped); full comparison against all gold labels remains pending.
+**Status: Core pipeline implemented and regression-tested; a fresh live evaluation of prompt v7 is pending.**
 
-**Verification note:** API-level tests cover metadata persistence and rating isolation from the LLM input. The web form submits survey period and service domain, explains stage/form/group metadata, and labels normalized ratings as scale positions rather than satisfaction percentages. The live prediction comparison found 25/25 exact overall sentiment and reason matches, 21/25 exact aspect-set matches, and 18/29 exact evidence quote matches (29/29 valid source excerpts). Those historical measurements were produced by the earlier prompt baseline. Prompt v7 retains the aspect/evidence refinements and adds question-aware follow-up diagnostics and relationship labels; a new live batch is required to evaluate v7. CI for the latest prompt commits has not yet been confirmed.
+Implemented:
+- Comment-only CSV import, generated feedback identifiers, preprocessing, and privacy filtering.
+- Groq extraction for aspect, sentiment, reason, and evidence.
+- BullMQ batch processing, retry handling, per-record status, and quality flags.
+- Optional survey, stage, form, group, and rating metadata. Rating values are stored separately and are not included in the model's comment text.
+- Evidence validation against the original source and traceable feedback references.
 
-**Acceptance:** each initial comment produces schema-valid aspect mentions with reason and evidence metadata; skipped/failed records are visible and do not disappear silently. Rating metadata is stored and shown separately from model-generated text analysis. Human-annotated reliability evaluation remains outstanding.
+Historical live result recorded before prompt v7:
+- 25/25 records analyzed, with zero failed or skipped records.
+- Sentiment: 25/25 exact.
+- Reason labels: 25/25 exact.
+- Aspect sets: 21/25 exact (reported micro-F1 91.8%).
+- Evidence: 18/29 exact quotes; all 29/29 quotes were valid source excerpts.
 
-### Segment 3 — Consolidation and Evidence Traceability
-**Status: Core grouping, source validation, minority preservation and edge-case unit tests implemented; annotated-data comparison deferred**
+These measurements are historical development diagnostics from an earlier prompt baseline. They must **not** be attributed to `extraction_v7`. The live v7 batch and its prediction export still need to be run and recorded.
 
-- [x] Exact evidence quotes are checked against original comments.
-- [x] Feedback references are checked against the source batch.
-- [x] Deterministic finding grouping/aggregation and minority-view preservation exist.
-- [x] Staff can approve, edit or reject findings with review history.
-- [ ] Verify unique respondent counts and sentiment distributions against ground truth.
-- [x] Add tests for paraphrases sharing taxonomy identity, similar issues with different reason categories, and contradictory mentions from one feedback record.
-- [x] Preserve single-feedback findings and flag `singleFeedbackSupport`; retain alternative sentiment views.
-- [x] Add repeatable coverage for invalid evidence exclusion, generated/missing IDs, duplicate mentions without inflated support, and contradictory sentiment handling.
-- [x] Publish only staff-approved findings through the existing shared form-generation endpoint.
+### Segment 3 — Finding consolidation and evidence traceability
 
-**Acceptance:** every accepted finding has at least one verified source quote and valid source reference; counts are computed by application code; minority feedback is retained; review history is auditable.
+**Status: Core implementation and automated tests present; research-level consolidation evaluation remains pending.**
 
-### Segment 4 — Problem Identification
-**Status: Deterministic API output and staff-facing batch detail panel implemented; Student 1 integration remains**
+Implemented:
+- Invalid or unsupported evidence is excluded from supporting findings.
+- Finding groups are built deterministically from aspect and reason identity.
+- Source feedback references are validated against the originating batch.
+- Single-feedback findings and minority views are preserved.
+- Staff can approve, edit, or reject findings, with review history.
+- Only approved findings are exposed through the Student 1 handoff endpoint.
 
-- [x] Include declared rating context alongside approved comment-derived aspect, sentiment and reason findings; rating meaning/direction is not inferred.
-- [x] Identify weaknesses and mixed findings for follow-up based on finding type and supporting records, not frequency alone.
-- [x] Distinguish service strengths, weaknesses, mixed experiences and observations in the structured output.
-- [x] Generate structured follow-up target criteria from approved findings when group metadata is available.
-- [x] Derive target groups only from observed initial-response respondent-group metadata; do not invent missing groups.
-- [x] Attach source finding IDs, verified evidence IDs, source feedback IDs, group counts and rationale to each available target criterion.
-- [ ] Add a dedicated staff review surface and integration test for the target-criteria handoff to Student 1; Student 1 must continue to apply deterministic eligibility and consent rules.
+Still required:
+- Compare consolidation output with independently adjudicated finding groups.
+- Review split/merge errors and confirm the grouping scheme is appropriate for the selected service domain.
 
-**Current output:** `GET /api/v1/feedback-intelligence/batches/:id/problem-identification` returns approved finding summaries and traceable target criteria. Findings without respondent-group metadata are explicitly marked and receive no fabricated target groups. The batch detail panel displays approved findings, proposed target groups, rationale, and source/evidence references. Target criteria are read-only suggestions derived from already approved findings; Student 1 handoff testing and deterministic eligibility integration remain outstanding.
+### Segment 4 — Problem identification
 
-### Segment 5 — Detailed Feedback Intelligence
-**Status: Follow-up linkage, shared analysis pipeline, group comparison and additional-aspect visibility implemented; richer question-aware extraction remains**
+**Status: Student 2 output and dashboard review surface implemented; production handoff into Student 1 remains blocked by Student 1 scope.**
 
-- [x] Ingest responses from Form 2A/2B/2C with stage, form, optional approved initial finding reference and respondent-group metadata.
-- [x] Reuse the same initial aspect/sentiment/reason/evidence analysis pipeline for follow-up records.
-- [ ] Extend question-aware extraction for specific condition, frequency, impact and explicit resolution status. Current outputs reuse general aspect/sentiment/reason extraction and do not infer details absent from the comment.
-- [x] Compare follow-up sentiment distributions and response counts by the four respondent groups without exposing respondent identity.
-- [x] Link follow-up records to existing staff-approved initial findings using optional `related_finding_code`; return original finding, source feedback IDs and verified evidence IDs.
-- [x] Report more-positive, issue-persists or mixed/inconclusive follow-up signals, and retain unlinked or unresolved references. These signals are descriptive and do not prove resolution or causation.
-- [x] Preserve additional aspects emerging in follow-up comments in the comparison output; existing consolidation continues to retain single-feedback and minority views.
+Implemented:
+- Deterministic problem-identification output for staff-approved initial findings.
+- Strength, weakness, mixed-experience, and observation summaries.
+- Follow-up target criteria derived from observed respondent-group metadata.
+- Source finding IDs, source feedback IDs, evidence references, group counts, and rationale.
+- A staff-facing batch detail panel and an approved-findings API endpoint.
 
-**Current output:** `GET /api/v1/feedback-intelligence/batches/:id/follow-up-assessment` compares follow-up records linked by `related_finding_code` with approved initial findings. Links are validated at import. Responses without a link remain visible and are reported separately. The current comparison is descriptive; stronger question-specific diagnostic extraction and Student 1 form-to-finding linking remain outstanding.
+Boundary:
+- Target groups are investigation suggestions, not permission to contact respondents.
+- Student 1 must enforce eligibility, consent, approval, and distribution rules deterministically.
+- The repository's Student 1 progress document confirms those production capabilities are not implemented in the audited baseline.
 
-### Segment 6 — Integrated Assessment and Evaluation
-**Status: Cross-batch assessment, actual Groq development batch and 25-record quantitative comparison completed; broader evaluation and end-to-end demonstration remain**
+### Segment 5 — Detailed feedback intelligence
 
-- [x] Initial analysis and finding review UI exists.
-- [x] Baseline/evaluation utilities and synthetic test fixtures exist.
-- [x] Run the actual Groq analysis on the 25 adjudicated development feedback rows; observed 25 analyzed, 0 failed/skipped and 14 consolidated findings.
-- [x] Add a cross-batch assessment endpoint that combines an initial batch with a follow-up batch and reports traceability/link coverage. Full demo execution with approved real pipeline output remains pending.
-- [x] Reuse existing aspect/sentiment/reason/evidence/consolidation metric utilities; add descriptive two-stage measures for follow-up link coverage, unlinked responses, unmatched initial criteria and newly observed aspects. These are workflow diagnostics, not model accuracy metrics.
-- [ ] Evaluate the quality of problem identification and target criteria with domain experts.
-- [ ] Evaluate usefulness of the integrated QA assessment with staff/evaluators.
-- [ ] Report error analysis and confidence limitations; do not present model confidence as calibrated truth.
-- [x] Keep initial finding handoff restricted to approved findings and document the target-criteria/follow-up contracts for Student 1.
-- [x] Implement the database-to-JSONL exporter, with exact gold ID/text matching and support for multi-finding membership.\n- [x] Run the exporter on the completed local development batch and compare all 25 records against adjudicated gold.
-- [ ] Produce reproducible final evaluation report and demo scenarios.
+**Status: Main Student 2 follow-up functionality implemented and covered by unit tests; live prompt evaluation and real workflow verification pending.**
 
-**Current integration:** `GET /api/v1/feedback-intelligence/batches/:initialBatchId/integrated-assessment/:followUpBatchId` and the dashboard selector summarize a selected pair of separately imported batches, including approved findings, target criteria, follow-up link coverage, unmatched responses and new aspects.
+Implemented:
+- Follow-up CSV fields for exact question text, diagnostic dimension, form/stage, respondent groups, pseudonymous respondent ID, eligible-group denominators, and an optional related finding code.
+- Question-aware extraction of condition, frequency, impact, reason, and resolution status.
+- Each diagnostic dimension is represented as `stated` or `not_stated`; stated values require source evidence. Missing details are not to be inferred.
+- Six relationship proposals: `confirmed`, `expanded`, `contradicted`, `resolved`, `not_confirmed`, and `new`.
+- An imported follow-up reference is accepted only when it identifies an approved initial finding.
+- The analysis worker supplies the question and approved finding context, validates model evidence, and persists diagnostic and relationship output with prompt/model/schema version metadata.
+- Staff can accept, reject, or reclassify relationship proposals; review history is persisted.
+- Follow-up assessment compares the four respondent groups, retains additional aspects, and reports unique respondent counts and response coverage only when the needed IDs and denominators are complete.
+- Small-sample warnings and missing/unlinked data are exposed rather than silently inferred.
 
-**Remaining acceptance work:** rerun live analysis using prompt v4 and compare with the baseline; run the entire Form 1-to-Form 2 workflow using approved live findings; complete human-annotated training/held-out-test evaluation and expert/staff review at project end; report error analysis, model/prompt versions and limitations; capture reproducible demo scenarios. Synthetic workflow coverage must not be presented as research accuracy.
+Still required:
+- Measure the five diagnostic dimensions and six relationship labels against manually annotated follow-up responses. The current evaluator and gold file do not yet support those measures.
+- Run a fresh live batch using `extraction_v7` with actual question text and approved initial-finding context.
+- Inspect model outputs and staff-review behavior on representative edge cases.
 
-## Individual deliverables
+### Segment 6 — Integrated QA assessment and evaluation
 
-- Initial and detailed AI feedback-analysis pipeline and API.
-- Evidence/reference validator and consolidation engine.
-- Problem identification and respondent-target criteria output.
-- Minority-feedback preservation and staff-review interface.
-- Annotated/synthetic dataset, annotation guide, baseline comparison and evaluation report.
-- Handoff contract and integration tests with Student 1.
+**Status: Student 2 cross-batch assessment implemented; full Student 1-to-Student 2 workflow and final research evaluation pending.**
+
+Implemented:
+- A follow-up assessment endpoint.
+- A cross-batch integrated assessment endpoint:
+  `GET /api/v1/feedback-intelligence/batches/:initialBatchId/integrated-assessment/:followUpBatchId`.
+- Dashboard support for viewing initial findings alongside follow-up links, group comparisons, diagnostic summaries, relationship review status, and evidence traceability.
+- Evaluation utilities for sentiment, multi-label aspects and reasons, evidence, references, consolidation, single-feedback retention, and minority retention.
+- Synthetic evaluation fixtures used by the CI smoke test.
+
+Outstanding:
+- Extend prediction export and evaluation to include question-aware diagnostic values and finding-relationship labels.
+- Complete the fresh v7 live evaluation and error analysis.
+- Demonstrate the actual Form 1 → approved finding → Form 2A/2B/2C → follow-up analysis workflow after Student 1's production form builder is available.
+- Obtain domain-expert review of problem-identification targets and staff review of integrated assessments.
+- Produce a reproducible report recording dataset and annotation versions, model ID, prompt fingerprint/version, pipeline version, metrics, class support, errors, and limitations.
+
+## Current blockers and ownership
+
+| Item | Status | Owner / dependency |
+|---|---|---|
+| Student 2 core extraction, consolidation, follow-up assessment | Implemented; CI-backed regression tests | Student 2 |
+| v7 live inference and saved prediction export | Not re-run for current prompt | Student 2 local environment and Groq credentials |
+| Diagnostic and relationship gold labels | Not present in current gold file | Human annotators / project team |
+| Evaluation metrics for diagnostic and relationship outputs | Not supported by current evaluator | Student 2 code work |
+| Production Form 1 and Form 2 generation, approval, eligibility, distribution | Not implemented in audited repository | Student 1 |
+| Full two-stage workflow demonstration | Blocked by Student 1 production workflow | Student 1 + Student 2 integration |
+| Expert review and final research report | Pending | Project team / domain experts |
+
+## Recommended work order
+
+1. **Evaluation tooling:** extend the prediction exporter and evaluator for the five follow-up diagnostic fields and six relationship classes. Add unit tests and keep missing gold annotations unscored.
+2. **Annotation:** prepare a follow-up annotation sheet and independently annotate then adjudicate a representative subset. Do not use synthetic template labels as human ground truth.
+3. **Live v7 run:** import the annotated follow-up comments with exact question text and approved finding references, run analysis, export predictions, and produce the evaluation report.
+4. **Workflow integration:** once Student 1's generation and approval APIs exist, execute the complete two-stage workflow using staff-approved findings and deterministic respondent eligibility.
+5. **Expert review:** assess target relevance, diagnostic question usefulness, evidence traceability, relationship classifications, and integrated QA interpretation; record limitations.
+
+## Local verification commands
+
+Run from the repository root after installing dependencies and configuring the development database, Redis, and Groq environment variables:
+
+```powershell
+npm run db:generate
+npm run db:deploy
+npm test
+npm run build
+npm run validate:student-2:dataset
+```
+
+The existing standard pipeline evaluator can compare the available 25-row gold-development file:
+
+```powershell
+npm run evaluate:student-2 -- --train apps/api/src/student-feedback-intelligence/datasets/v1/train.jsonl --test apps/api/src/student-feedback-intelligence/datasets/v1/gold-development.jsonl --out student-2-development-evaluation.json
+```
+
+This existing command evaluates the available standard sentiment/aspect/reason/evidence annotations. It does **not** measure the v7 diagnostic fields or relationship classifications.
+
+## Research limitations
+
+The repository's current evaluation data are synthetic. The historical 25-record live result is a small development comparison and uses an earlier prompt baseline. Neither CI success nor synthetic evaluation results establish performance on real UMB feedback. All AI-generated findings and relationship labels remain proposals for staff review, not verified institutional conclusions.
