@@ -17,7 +17,8 @@ describe('Student 2 repeatable baseline evaluation', () => {
     const result = evaluateStudentFeedbackIntelligenceBaselines(training, test);
     expect(result.trainingRecords).toBe(4);
     expect(result.testRecords).toBe(2);
-    expect(result.sentiment.labels).toEqual(['mixed', 'negative', 'neutral', 'positive']);
+    expect(result.sentiment).not.toBeNull();
+    expect(result.sentiment?.labels).toEqual(['mixed', 'negative', 'neutral', 'positive']);
     expect(result.keywordAspect.perAspect).toHaveLength(10);
     expect(result.keywordAspect.exactMatchRate).toBeGreaterThanOrEqual(0);
     expect(result.keywordAspect.exactMatchRate).toBeLessThanOrEqual(1);

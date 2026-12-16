@@ -110,3 +110,29 @@ jobs:
           --train src/student-feedback-intelligence/evaluation/fixtures/train.synthetic.jsonl
           --test src/student-feedback-intelligence/evaluation/fixtures/test.synthetic.jsonl
           --predictions src/student-feedback-intelligence/evaluation/fixtures/predictions.synthetic.jsonl
+
+  windows-prisma:
+    name: Windows Prisma config and client generation (Node 26)
+    runs-on: windows-latest
+    env:
+      DATABASE_URL: postgresql://feedbacktrace:feedbacktrace@localhost:5432/feedbacktrace?schema=public
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.15.0"
+      - name: Verify Node.js and npm versions
+        shell: pwsh
+        run: |
+          if ((node --version) -ne "v26.15.0") {
+            throw "Unexpected Node.js version: $(node --version)"
+          }
+          if ((npm.cmd --version).Trim() -ne "11.21.3") {
+            throw "Unexpected npm version: $(npm.cmd --version)"
+          }
+      - name: Install workspace dependencies
+        shell: pwsh
+        run: npm.cmd install
+      - name: Generate Prisma client on Windows
+        shell: pwsh
+        run: npm.cmd run db:generate
