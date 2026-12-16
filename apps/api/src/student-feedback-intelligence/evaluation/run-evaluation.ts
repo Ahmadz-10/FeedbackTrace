@@ -10,7 +10,7 @@ const sentimentSchema = z.enum(['positive', 'negative', 'neutral', 'mixed']);
 const rowSchema = z.object({
   feedback_id: z.string().trim().min(1).max(100),
   text: z.string().trim().min(1).max(20000),
-  sentiment: sentimentSchema,
+  sentiment: sentimentSchema.nullable().optional(),
   aspects: z.array(z.string().trim().min(1)),
   reason_categories: z.array(z.string().trim().min(1)).optional(),
   evidence_quotes: z.array(z.string().max(1000)).optional(),
@@ -25,6 +25,18 @@ const rowSchema = z.object({
   reference_feedback_ids: z.array(z.string().min(1)).optional(),
   single_feedback_support: z.boolean().optional(),
   minority_feedback_ids: z.array(z.string().min(1)).optional(),
+  diagnostic_findings: z.object({
+    condition: z.object({ status: z.enum(['stated', 'not_stated']), value: z.string().nullable().optional(), evidence_quote: z.string().nullable().optional() }).optional(),
+    frequency: z.object({ status: z.enum(['stated', 'not_stated']), value: z.string().nullable().optional(), evidence_quote: z.string().nullable().optional() }).optional(),
+    impact: z.object({ status: z.enum(['stated', 'not_stated']), value: z.string().nullable().optional(), evidence_quote: z.string().nullable().optional() }).optional(),
+    reason: z.object({ status: z.enum(['stated', 'not_stated']), value: z.string().nullable().optional(), evidence_quote: z.string().nullable().optional() }).optional(),
+    resolution_status: z.object({ status: z.enum(['stated', 'not_stated']), value: z.string().nullable().optional(), evidence_quote: z.string().nullable().optional() }).optional(),
+  }).optional(),
+  finding_relationship: z.object({
+    type: z.enum(['confirmed', 'expanded', 'contradicted', 'resolved', 'not_confirmed', 'new']),
+    explanation: z.string().optional(),
+    evidence_quote: z.string().nullable().optional(),
+  }).nullable().optional(),
 });
 
 export type LabeledFeedback = z.infer<typeof rowSchema>;
@@ -32,6 +44,10 @@ export type LabeledFeedback = z.infer<typeof rowSchema>;
 export function evaluateStudentFeedbackIntelligenceBaselines(trainingRows: LabeledFeedback[], testRows: LabeledFeedback[]) {
   if (!trainingRows.length || !testRows.length) {
     throw new Error('Both training and test datasets must contain at least one labeled record.');
+  }
+
+  if ([...trainingRows, ...testRows].some((row) => !row.sentiment)) {
+    throw new Error('TF-IDF sentiment baseline requires a sentiment label on every training and test row.');
   }
 
   const trainingIds = new Set(trainingRows.map((row) => row.feedback_id));
@@ -48,10 +64,10 @@ export function evaluateStudentFeedbackIntelligenceBaselines(trainingRows: Label
 
   const sentimentModel = new TfidfLogisticRegression().fit(
     trainingRows.map((row) => row.text),
-    trainingRows.map((row) => row.sentiment),
+    trainingRows.map((row) => row.sentiment!),
   );
   const sentiment = classificationMetrics(
-    testRows.map((row) => row.sentiment),
+    testRows.map((row) => row.sentiment!),
     sentimentModel.predictMany(testRows.map((row) => row.text)),
     ['positive', 'negative', 'neutral', 'mixed'],
   );
