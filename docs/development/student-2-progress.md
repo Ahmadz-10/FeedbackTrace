@@ -5,7 +5,8 @@
 **Development branch:** `feature/student-2-feedback-intelligence`
 
 **Audit date:** 16 December 2026  
-**Audited commit:** `fc62e562462524f1c65886e12981bb7a6c7f58c1`
+**Baseline audited commit:** `fc62e562462524f1c65886e12981bb7a6c7f58c1`  
+**Latest Student 2 evaluation-tooling commit:** `d8f88dd30c3bd3a977af159489b132f50193eed7`
 
 ## Executive status
 
@@ -39,7 +40,7 @@ Important dataset finding:
 - `train.jsonl` contains 100 initial-stage records.
 - `development.jsonl` and `test.jsonl` each contain 25 follow-up records.
 - `gold-development.jsonl` aligns with all 25 development feedback IDs and their original text.
-- That gold file labels sentiment, aspects, reason categories, evidence quotes, and finding groups. It does **not** label the five new follow-up diagnostic dimensions or the six finding-relationship types.
+- That gold file labels sentiment, aspects, reason categories, evidence quotes, and finding groups. It does **not** label the five new follow-up diagnostic dimensions or the six finding-relationship types. The evaluation tooling now accepts those additional annotations, but performance scores for them remain unavailable until a human-reviewed follow-up gold set is created.
 
 Still required:
 - Create manually reviewed gold labels for follow-up condition, frequency, impact, reason, resolution status, and finding relationship.
@@ -114,7 +115,7 @@ Implemented:
 - Small-sample warnings and missing/unlinked data are exposed rather than silently inferred.
 
 Still required:
-- Measure the five diagnostic dimensions and six relationship labels against manually annotated follow-up responses. The current evaluator and gold file do not yet support those measures.
+- Measure the five diagnostic dimensions and six relationship labels against manually annotated follow-up responses. Evaluator support is now implemented; the current gold file still lacks these annotations.
 - Run a fresh live batch using `extraction_v7` with actual question text and approved initial-finding context.
 - Inspect model outputs and staff-review behavior on representative edge cases.
 
@@ -131,8 +132,8 @@ Implemented:
 - Synthetic evaluation fixtures used by the CI smoke test.
 
 Outstanding:
-- Extend prediction export and evaluation to include question-aware diagnostic values and finding-relationship labels.
-- Complete the fresh v7 live evaluation and error analysis.
+- Complete the fresh v7 live evaluation and error analysis using the extended prediction exporter and follow-up evaluator.
+- Add and adjudicate follow-up diagnostic and relationship gold labels before reporting their metrics.
 - Demonstrate the actual Form 1 → approved finding → Form 2A/2B/2C → follow-up analysis workflow after Student 1's production form builder is available.
 - Obtain domain-expert review of problem-identification targets and staff review of integrated assessments.
 - Produce a reproducible report recording dataset and annotation versions, model ID, prompt fingerprint/version, pipeline version, metrics, class support, errors, and limitations.
@@ -144,18 +145,17 @@ Outstanding:
 | Student 2 core extraction, consolidation, follow-up assessment | Implemented; CI-backed regression tests | Student 2 |
 | v7 live inference and saved prediction export | Not re-run for current prompt | Student 2 local environment and Groq credentials |
 | Diagnostic and relationship gold labels | Not present in current gold file | Human annotators / project team |
-| Evaluation metrics for diagnostic and relationship outputs | Not supported by current evaluator | Student 2 code work |
+| Evaluation metrics for diagnostic and relationship outputs | Implemented in Student 2 evaluation branch; no follow-up gold labels yet | Student 2 tooling complete; human annotation pending |
 | Production Form 1 and Form 2 generation, approval, eligibility, distribution | Not implemented in audited repository | Student 1 |
 | Full two-stage workflow demonstration | Blocked by Student 1 production workflow | Student 1 + Student 2 integration |
 | Expert review and final research report | Pending | Project team / domain experts |
 
 ## Recommended work order
 
-1. **Evaluation tooling:** extend the prediction exporter and evaluator for the five follow-up diagnostic fields and six relationship classes. Add unit tests and keep missing gold annotations unscored.
-2. **Annotation:** prepare a follow-up annotation sheet and independently annotate then adjudicate a representative subset. Do not use synthetic template labels as human ground truth.
-3. **Live v7 run:** import the annotated follow-up comments with exact question text and approved finding references, run analysis, export predictions, and produce the evaluation report.
-4. **Workflow integration:** once Student 1's generation and approval APIs exist, execute the complete two-stage workflow using staff-approved findings and deterministic respondent eligibility.
-5. **Expert review:** assess target relevance, diagnostic question usefulness, evidence traceability, relationship classifications, and integrated QA interpretation; record limitations.
+1. **Annotation:** prepare a follow-up annotation sheet and independently annotate then adjudicate a representative subset. Do not use synthetic template labels as human ground truth.
+2. **Live v7 run:** import the annotated follow-up comments with exact question text and approved finding references, run analysis, export predictions, and produce the evaluation report.
+3. **Workflow integration:** once Student 1's generation and approval APIs exist, execute the complete two-stage workflow using staff-approved findings and deterministic respondent eligibility.
+4. **Expert review:** assess target relevance, diagnostic question usefulness, evidence traceability, relationship classifications, and integrated QA interpretation; record limitations.
 
 ## Local verification commands
 
@@ -175,8 +175,8 @@ The existing standard pipeline evaluator can compare the available 25-row gold-d
 npm run evaluate:student-2 -- --train apps/api/src/student-feedback-intelligence/datasets/v1/train.jsonl --test apps/api/src/student-feedback-intelligence/datasets/v1/gold-development.jsonl --out student-2-development-evaluation.json
 ```
 
-This existing command evaluates the available standard sentiment/aspect/reason/evidence annotations. It does **not** measure the v7 diagnostic fields or relationship classifications.
+This command evaluates the available standard sentiment/aspect/reason/evidence annotations. It can also score follow-up diagnostics and relationship labels when those fields are present in the gold JSONL; the current 25-row gold-development file has none, so those metrics will be omitted.
 
 ## Research limitations
 
-The repository's current evaluation data are synthetic. The historical 25-record live result is a small development comparison and uses an earlier prompt baseline. Neither CI success nor synthetic evaluation results establish performance on real UMB feedback. All AI-generated findings and relationship labels remain proposals for staff review, not verified institutional conclusions.
+The repository's current evaluation data are synthetic. The historical 25-record live result is a small development comparison and uses an earlier prompt baseline. The extended evaluator and exporter have automated regression coverage, but the current gold file does not contain follow-up diagnostic or relationship annotations. Neither CI success nor synthetic evaluation results establish performance on real UMB feedback. All AI-generated findings and relationship labels remain proposals for staff review, not verified institutional conclusions.
