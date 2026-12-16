@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateStudentFeedbackIntelligenceBaselines, type LabeledFeedback } from './run-evaluation.js';
+import { evaluateStudentFeedbackIntelligenceBaselines, validateFollowUpGoldAnnotations, type LabeledFeedback } from './run-evaluation.js';
 
 describe('Student 2 repeatable baseline evaluation', () => {
   const training: LabeledFeedback[] = [
@@ -25,6 +25,29 @@ describe('Student 2 repeatable baseline evaluation', () => {
 
   it('rejects overlapping train and test sample IDs', () => {
     expect(() => evaluateStudentFeedbackIntelligenceBaselines(training, [training[0]])).toThrow(/same feedback_id/);
+  });
+
+  it('requires evidence-backed and internally consistent follow-up gold annotations', () => {
+    expect(() => validateFollowUpGoldAnnotations([{
+      feedback_id: 'FU-1', text: 'Portal masih gagal.', sentiment: null, aspects: [],
+      diagnostic_findings: { condition: { status: 'stated', value: 'Portal masih gagal.' } },
+    }])).toThrow(/missing its value or exact evidence_quote/);
+
+    expect(() => validateFollowUpGoldAnnotations([{
+      feedback_id: 'FU-2', text: 'Belum tahu.', sentiment: null, aspects: [],
+      diagnostic_findings: { frequency: { status: 'not_stated', value: 'Every day' } },
+    }])).toThrow(/not_stated but contains/);
+
+    expect(() => validateFollowUpGoldAnnotations([{
+      feedback_id: 'FU-3', text: 'Portal telah pulih.', sentiment: null, aspects: [],
+      finding_relationship: { type: 'resolved' },
+    }])).toThrow(/requires an exact evidence_quote/);
+
+    expect(() => validateFollowUpGoldAnnotations([{
+      feedback_id: 'FU-4', text: 'Tidak cukup informasi.', sentiment: null, aspects: [],
+      diagnostic_findings: { frequency: { status: 'not_stated' } },
+      finding_relationship: { type: 'not_confirmed' },
+    }])).not.toThrow();
   });
 
   it('rejects taxonomy labels outside the project contract', () => {
