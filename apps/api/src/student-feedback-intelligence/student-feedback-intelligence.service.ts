@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { parseFeedbackCsv } from './csv-import.js';
@@ -27,7 +27,7 @@ export class StudentFeedbackIntelligenceService {
     private readonly prisma: PrismaService,
     private readonly analysis: StudentFeedbackIntelligenceAnalysisService,
     @InjectQueue('student-feedback-intelligence-analysis') private readonly queue: Queue,
-    private readonly groq: GroqService,
+    @Optional() private readonly groq?: GroqService,
   ) {}
 
   async importCsv(buffer: Buffer, filename: string, body: ImportBatchDto, userId: number) {
@@ -484,6 +484,7 @@ export class StudentFeedbackIntelligenceService {
         suggestedActions: item.suggestedActions,
       })),
     };
+    if (!this.groq) throw new ServiceUnavailableException('AI summary service is unavailable.');
     const response = await this.groq.completeJson(prompt, JSON.stringify(input));
     let parsed: unknown;
     try { parsed = JSON.parse(response.content); }
