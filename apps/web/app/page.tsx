@@ -535,26 +535,24 @@ export default function HomePage() {
     : page === 'findings' ? 'Findings & Evidence'
     : 'Batch Details';
 
-  const sentimentTotals = findings.reduce((totals, finding) => {
-    Object.entries(finding.sentimentDistribution ?? {}).forEach(([label, count]) => {
-      const key = label.toLowerCase();
-      if (key.includes('positive') || key.includes('positif')) totals.positive += count;
-      else if (key.includes('neutral') || key.includes('netral')) totals.neutral += count;
-      else if (key.includes('negative') || key.includes('negatif')) totals.negative += count;
-    });
+  const sentimentTotals = (actionCenter?.sentimentDistribution ?? []).reduce((totals, item) => {
+    const key = item.sentiment.toLowerCase();
+    if (key === 'positive' || key === 'positif') totals.positive += item.count;
+    else if (key === 'neutral' || key === 'netral') totals.neutral += item.count;
+    else if (key === 'negative' || key === 'negatif') totals.negative += item.count;
+    else if (key === 'mixed' || key === 'campuran') totals.mixed += item.count;
     return totals;
-  }, { positive: 0, neutral: 0, negative: 0 });
-  const sentimentTotal = sentimentTotals.positive + sentimentTotals.neutral + sentimentTotals.negative;
+  }, { positive: 0, neutral: 0, negative: 0, mixed: 0 });
+  const sentimentTotal = sentimentTotals.positive + sentimentTotals.neutral + sentimentTotals.negative + sentimentTotals.mixed;
   const positiveEnd = sentimentTotal ? sentimentTotals.positive / sentimentTotal * 100 : 0;
   const neutralEnd = sentimentTotal ? positiveEnd + sentimentTotals.neutral / sentimentTotal * 100 : 0;
+  const negativeEnd = sentimentTotal ? neutralEnd + sentimentTotals.negative / sentimentTotal * 100 : 0;
   const sentimentBackground = sentimentTotal
-    ? `conic-gradient(#1689eb 0% ${positiveEnd}%, #aebdce ${positiveEnd}% ${neutralEnd}%, #f59b21 ${neutralEnd}% 100%)`
+    ? `conic-gradient(#1689eb 0% ${positiveEnd}%, #aebdce ${positiveEnd}% ${neutralEnd}%, #f59b21 ${neutralEnd}% ${negativeEnd}%, #866ad9 ${negativeEnd}% 100%)`
     : 'conic-gradient(#d9e5f2 0% 100%)';
-  const aspectCounts = Array.from(findings.reduce((counts, finding) => {
-    const label = translateToken(finding.aspectCode, language);
-    counts.set(label, (counts.get(label) ?? 0) + 1);
-    return counts;
-  }, new Map<string, number>()).entries()).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const aspectCounts = (actionCenter?.topThemes ?? [])
+    .map((item) => [translateToken(item.aspectCode, language), item.count] as [string, number])
+    .slice(0, 4);
   const maxAspectCount = Math.max(1, ...aspectCounts.map(([, count]) => count));
 
   return <div className="app-shell">
@@ -606,24 +604,25 @@ export default function HomePage() {
 
           <div className="analytics-grid">
             <section className="analytics-card">
-              <header><div><p className="eyebrow">{t('sentimentOverview')}</p><h2>{t('studentSentiment')}</h2></div><span className="chart-context">{t('loadedFindings')}</span></header>
+              <header><div><p className="eyebrow">{t('sentimentOverview')}</p><h2>{t('studentSentiment')}</h2></div><span className="chart-context">{tb('Whole archive', 'Seluruh arsip')}</span></header>
               <div className="sentiment-layout">
                 <div className="donut-chart" style={{ background: sentimentBackground }}><div className="donut-hole"><strong>{sentimentTotal.toLocaleString()}</strong><span>{t('mentions')}</span></div></div>
                 <div className="sentiment-legend">
                   <div><i className="legend-dot positive" /><span>{t('positive')}</span><b>{sentimentTotals.positive.toLocaleString()}</b></div>
                   <div><i className="legend-dot neutral" /><span>{t('neutral')}</span><b>{sentimentTotals.neutral.toLocaleString()}</b></div>
                   <div><i className="legend-dot negative" /><span>{t('negative')}</span><b>{sentimentTotals.negative.toLocaleString()}</b></div>
+                  <div><i className="legend-dot mixed" /><span>{tb('Mixed', 'Campuran')}</span><b>{sentimentTotals.mixed.toLocaleString()}</b></div>
                 </div>
               </div>
-              <p className="chart-footnote">{t('sentimentFootnote')}</p>
+              <p className="chart-footnote">{tb('Counts are calculated from all AI-classified feedback mentions across the archive, not from the current findings page.', 'Jumlah dihitung dari seluruh aspek feedback yang telah diklasifikasikan AI di semua batch, bukan hanya halaman temuan saat ini.')}</p>
             </section>
             <section className="analytics-card">
-              <header><div><p className="eyebrow">{t('serviceThemes')}</p><h2>{t('mostRepresentedAspects')}</h2></div><span className="chart-context">{t('currentPage')}</span></header>
+              <header><div><p className="eyebrow">{t('serviceThemes')}</p><h2>{t('mostRepresentedAspects')}</h2></div><span className="chart-context">{tb('Whole archive', 'Seluruh arsip')}</span></header>
               {aspectCounts.length ? <div className="aspect-chart">{aspectCounts.map(([label, count]) =>
                 <div className="aspect-bar-row" key={label}>
                   <span title={label}>{label}</span><div className="aspect-track"><div className="aspect-bar" style={{ width: (count / maxAspectCount * 100) + '%' }} /></div><b>{count}</b>
                 </div>)}</div> : <p className="empty-chart">{t('noServiceAspects')}</p>}
-              <p className="chart-footnote">{t('findingsPageCountNote')}</p>
+              <p className="chart-footnote">{tb('Counts represent classified aspect mentions across all imported feedback.', 'Jumlah menunjukkan aspek yang diklasifikasikan dari seluruh feedback yang diimpor.')}</p>
             </section>
           </div>
 
