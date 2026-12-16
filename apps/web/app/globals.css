@@ -464,3 +464,58 @@ td small { font-size:9px;color:#8b9db4;margin-top:4px; }
  .action-item-list { padding:0 14px 14px; }
  .action-center-summary { padding:15px; }
 }
+
+
+/* Student 2 Action Center — reuse the established FeedbackTrace cards and panels */
+.action-center-intro { display:flex;align-items:flex-start;justify-content:space-between;gap:18px;margin:0 0 16px; }
+.action-center-intro>div { min-width:0; }
+.action-center-intro .eyebrow { margin:0 0 6px; }
+.action-center-intro .muted { max-width:780px;margin:0; }
+.action-center-intro .primary { flex:0 0 auto; }
+.action-center-stat-grid { margin-bottom:15px; }
+.action-center-stat-grid .stat-card { min-height:91px; }
+.action-analysis-progress { margin:0 0 17px;box-shadow:none; }
+.action-center-summary-card { margin:0 0 4px;box-shadow:none; }
+.action-center-summary-card>p { margin:10px 0 12px;color:#496584;font-size:11px;line-height:1.8; }
+.action-center-theme-list { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0; }
+.action-center-theme-list article { min-width:0;padding:12px;border:1px solid #e1ebf5;border-radius:10px;background:#fbfdff; }
+.action-center-theme-list article>b { display:block;color:#24466f;font-size:10px; }
+.action-center-theme-list article>p { color:#627b96;font-size:9px;line-height:1.6;margin:6px 0; }
+.action-center-theme-list article>small { color:#8b9db4;font-size:8px; }
+.action-center-theme-chips { display:flex;flex-wrap:wrap;gap:8px;margin:12px 0; }
+.action-center-theme-chips>span { display:inline-flex;align-items:center;gap:9px;padding:7px 10px;border:1px solid #dceaf7;border-radius:8px;background:#fff;color:#54708f;font-size:9px;text-transform:capitalize; }
+.action-center-theme-chips b { color:#174a7e; }
+.action-item-list { margin-top:13px; }
+.action-item-card { box-shadow:none; }
+.action-item-heading { display:flex;align-items:flex-start;justify-content:space-between;gap:10px; }
+.action-item-heading>div { display:grid;gap:5px;min-width:0; }
+.action-item-heading b { color:#234a75;font-size:11px;line-height:1.45; }
+.action-item-heading small,.action-ai-recommendations small { color:#8b9db3;font-size:8px; }
+.action-item-card>p,.action-ai-recommendations article>p { color:#617995;font-size:9px;line-height:1.65;margin:10px 0; }
+.action-item-meta { display:flex;flex-wrap:wrap;gap:7px;margin:10px 0; }
+.action-item-meta>span { padding:5px 7px;border-radius:6px;background:#f3f7fb;color:#70849d;font-size:8px; }
+.action-item-meta b { color:#365b82; }
+.action-item-meta .action-minority-label { background:#fff3df;color:#9c681a;font-weight:850; }
+.action-rationale,.action-suggestions,.action-evidence { margin-top:11px;padding-top:10px;border-top:1px solid #edf2f7; }
+.action-rationale>b,.action-suggestions>b,.action-evidence>b { color:#456482;font-size:9px; }
+.action-rationale p { color:#6a8099;font-size:9px;line-height:1.6;margin:5px 0 0; }
+.action-evidence blockquote { margin:7px 0 0;padding:8px 10px;border-left:3px solid #36a17b;background:#f1f8f4;color:#547362;font-size:9px;line-height:1.6; }
+.action-suggestions ol,.action-ai-recommendations ol { margin:7px 0 0;padding-left:17px;color:#607791;font-size:9px;line-height:1.7; }
+.action-tag { display:inline-flex;flex:0 0 auto;padding:5px 8px;border-radius:99px;font-size:8px;font-weight:850; }
+.action-tag.warning { background:#fff3df;color:#9c681a; }
+.action-tag.info { background:#eaf4ff;color:#286ba9; }
+.action-tag.neutral { background:#eff3f7;color:#687d96; }
+.action-tag.high { background:#fff0f0;color:#b54852; }
+.action-tag.medium { background:#fff4e5;color:#a66d1d; }
+.action-tag.low { background:#eef3f9;color:#637b99; }
+.legend-dot.mixed { background:#866ad9; }
+@media (max-width:850px) {
+  .action-center-intro { flex-direction:column; }
+  .action-center-intro .primary { align-self:flex-start; }
+}
+@media (max-width:640px) {
+  .action-center-intro .primary { width:100%; }
+  .action-center-stat-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .action-center-theme-list { grid-template-columns:1fr; }
+  .action-analysis-progress { padding:12px; }
+}
