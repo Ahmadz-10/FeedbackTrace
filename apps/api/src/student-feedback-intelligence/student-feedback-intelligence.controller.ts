@@ -15,6 +15,8 @@ export class StudentFeedbackIntelligenceController {
   constructor(private readonly studentFeedbackIntelligence: StudentFeedbackIntelligenceService) {}
   @Get('health') health() { return { status: 'ok', module: 'student_feedback_intelligence', runtime: 'node' }; }
   @Get('overview') overview() { return this.studentFeedbackIntelligence.getOverview(); }
+  @Get('action-center') actionCenter() { return this.studentFeedbackIntelligence.getActionCenter(); }
+  @Post('action-center/summarize') summarizeActionCenter() { return this.studentFeedbackIntelligence.generateActionCenterSummary(); }
   @Post('batches')
   @UseInterceptors(FileInterceptor('file', {
     storage: memoryStorage(),
