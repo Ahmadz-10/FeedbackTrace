@@ -14,6 +14,7 @@ if (!databaseUrl) {
 }
 
 export default {
+  experimental: { externalTables: false },
   schema: 'prisma/schema.prisma',
   migrations: { path: 'prisma/migrations' },
   datasource: { url: databaseUrl },
