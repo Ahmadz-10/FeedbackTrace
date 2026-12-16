@@ -1,0 +1,23 @@
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Node.js dependencies and build output
+node_modules/
+**/node_modules/
+apps/web/.next/
+apps/web/out/
+apps/api/dist/
+packages/*/dist/
+packages/database/src/generated/
+coverage/
+
+# Logs and operating-system files
+*.log
+.DS_Store
+Thumbs.db
+
+# Editor settings
+.idea/
+.vscode/

@@ -1,0 +1,40 @@
+{
+  "name": "feedbacktrace",
+  "private": true,
+  "type": "module",
+  "version": "2.0.0",
+  "engines": {
+    "node": ">=22.16.0"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run start:dev --workspace @feedbacktrace/api",
+    "dev:worker": "npm run start:worker:dev --workspace @feedbacktrace/api",
+    "dev:web": "npm run dev --workspace @feedbacktrace/web",
+    "db:generate": "npm run db:generate --workspace @feedbacktrace/database",
+    "db:migrate": "npm run db:migrate --workspace @feedbacktrace/database",
+    "db:studio": "npm run db:studio --workspace @feedbacktrace/database",
+    "db:seed:staff": "npm run seed:staff --workspace @feedbacktrace/api",
+    "build:contracts": "npm run build --workspace @feedbacktrace/contracts",
+    "build:database": "npm run build --workspace @feedbacktrace/database",
+    "build:api": "npm run build --workspace @feedbacktrace/api",
+    "build:web": "npm run build --workspace @feedbacktrace/web",
+    "build": "npm run build:contracts && npm run db:generate && npm run build:database && npm run build:api && npm run build:web",
+    "test": "npm run test --workspace @feedbacktrace/api",
+    "db:deploy": "npm run db:deploy --workspace @feedbacktrace/database",
+    "evaluate:student-2": "npm run evaluate --workspace @feedbacktrace/api --",
+    "validate:student-2:dataset": "node scripts/student-2/validate-dataset.mjs",
+    "export:student-2:predictions": "npm run export:predictions --workspace @feedbacktrace/api --"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.3",
+    "tsx": "^4.19.3"
+  },
+  "overrides": {
+    "effect": "3.22.1",
+    "postcss": "8.5.35"
+  }
+}

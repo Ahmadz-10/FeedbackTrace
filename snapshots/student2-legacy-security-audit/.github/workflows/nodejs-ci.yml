@@ -1,0 +1,105 @@
+name: FeedbackTrace Node.js CI
+
+on:
+  push:
+    branches:
+      - main
+      - feature/nodejs-migration
+      - feature/task-a-feedback-intelligence
+      - feature/task-b-decision-intelligence
+      - archive/pre-student-split-task-a-task-b
+      - fix/student-2-security-audit-legacy-2026-12-14
+    paths:
+      - "apps/**"
+      - "packages/**"
+      - "package.json"
+      - "tsconfig.base.json"
+      - "docker-compose.yml"
+      - ".env.example"
+      - ".github/workflows/nodejs-ci.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "apps/**"
+      - "packages/**"
+      - "package.json"
+      - "tsconfig.base.json"
+      - ".github/workflows/nodejs-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  node:
+    name: Node workspaces, Prisma and tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: feedbacktrace
+          POSTGRES_USER: feedbacktrace
+          POSTGRES_PASSWORD: feedbacktrace
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U feedbacktrace -d feedbacktrace"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://feedbacktrace:feedbacktrace@localhost:5432/feedbacktrace?schema=public
+      JWT_SECRET: ci-only-secret-not-used-outside-tests
+      GROQ_API_KEY: ci-no-live-inference
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6379
+      TASK_A_QUEUE_INTEGRATION: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.16.0"
+      - name: Pin npm 11 for dependency resolution
+        run: npm install --global npm@11.19.1
+      - run: npm install
+      - name: Generate Prisma client
+        run: npm run db:generate
+      - name: Apply PostgreSQL migrations
+        run: npm run db:deploy
+      - name: Build Node.js workspaces
+        run: npm run build
+      - name: Smoke test Next.js dashboard
+        run: |
+          npm run start --workspace @feedbacktrace/web > /tmp/feedbacktrace-web.log 2>&1 &
+          WEB_PID=$!
+          trap 'kill "$WEB_PID" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3000/ -o /tmp/feedbacktrace-dashboard.html; then
+              break
+            fi
+            sleep 2
+          done
+          test -s /tmp/feedbacktrace-dashboard.html
+          grep -q "FeedbackTrace" /tmp/feedbacktrace-dashboard.html
+      - name: Run API unit tests
+        run: npm test
+      - name: Verify patched dependency tree
+        run: npm ls vitest @vitest/mocker tinypool csv-parse glob minimatch effect postcss
+      - name: Audit dependencies
+        run: npm audit --audit-level=moderate
+      - name: Run Task A evaluation smoke test
+        run: >-
+          npm run evaluate:task-a --
+          --train src/task-a/evaluation/fixtures/train.synthetic.jsonl
+          --test src/task-a/evaluation/fixtures/test.synthetic.jsonl
+          --predictions src/task-a/evaluation/fixtures/predictions.synthetic.jsonl

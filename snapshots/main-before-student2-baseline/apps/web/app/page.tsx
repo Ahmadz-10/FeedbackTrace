@@ -1,0 +1,538 @@
+'use client';
+
+import { type FormEvent, useEffect, useState } from 'react';
+import { api, getToken, setToken } from '@/lib/api';
+import { formatTranslation, translate, translateToken, type Language, type TranslationKey } from '@/lib/i18n';
+import { BatchTable, FindingTable, Pagination, Panel, Stat } from '@/components/student-feedback-intelligence-workspace';
+import { FormBuilderWorkspace } from '@/components/form-builder-workspace';
+
+type User = { id: number; name: string; email: string; role: string };
+type PageResponse<T> = { items: T[]; page: number; pageSize: number; total: number; totalPages: number };
+type WorkspaceStats = { batches: number; feedbackRecords: number; findings: number; pendingReview: number; activeBatches: number };
+type Batch = { id: number; batchCode: string; title: string | null; status: string; stats?: { totalFeedbacks?: number; processedFeedbacks?: number; analyzedFeedbacks?: number; skippedFeedbacks?: number; failedFeedbacks?: number; progressPercent?: number } | null; errorMessage?: string | null; _count: { records: number; findings: number } };
+type Evidence = { quote: string; startChar: number | null; endChar: number | null; status: string };
+type Mention = {
+  aspectCode: string; proposedAspectLabel: string | null; sentiment: string;
+  reasonCategory: string; reasonType: string; reasonDescription: string | null; evidence: Evidence[];
+};
+type FeedbackRecord = {
+  id: number; feedbackId: string; feedbackIdGenerated: boolean; questionId: string | null; commentText: string;
+  submittedAt: string | null; qualityFlags: string[] | null;
+  analysis: { status: string; qualityFlags: string[] | null; modelId: string | null; errorMessage: string | null; aspectMentions: Mention[] } | null;
+};
+type BatchDetails = Batch & { records: FeedbackRecord[]; findings: Finding[] };
+type Finding = {
+  id: number; findingCode: string; issueTitle: string; issueSummary: string; aspectCode: string;
+  findingType: string; reviewStatus: string; uniqueFeedbackCount: number; mentionCount: number;
+  sentimentDistribution: Record<string, number>; minorityViews: Array<{ feedback_id?: string; sentiment?: string; summary?: string }>;
+};
+type FindingDetails = Finding & {
+  feedbackLinks: Array<{ feedbackRecord: FeedbackRecord }>;
+  reviews: Array<{ action: string; note: string | null; createdAt: string; reviewer: { name: string } | null }>;
+};
+
+function LanguageSwitcher({ language, onChange }: { language: Language; onChange: (language: Language) => void }) {
+  return <label className="language-switcher">
+    <span>{translate('language', language)}</span>
+    <select value={language} onChange={(event) => onChange(event.target.value as Language)} aria-label={translate('language', language)}>
+      <option value="en">English</option>
+      <option value="id">Bahasa Indonesia</option>
+    </select>
+  </label>;
+}
+
+function BrandGlyph() {
+  return <svg viewBox="0 0 48 48" role="img" aria-label="FeedbackTrace logo">
+    <circle cx="20" cy="19" r="13" fill="none" stroke="currentColor" strokeWidth="4" />
+    <path d="M29.5 28.5 41 40" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" />
+    <path d="M13 16h14M13 21h10" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+    <path d="M13 26h7" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+  </svg>;
+}
+
+export default function HomePage() {
+  const [token, setTokenState] = useState<string | null>(null);
+  const [language, setLanguage] = useState<Language>('en');
+  const [user, setUser] = useState<User | null>(null);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [page, setPage] = useState<'overview' | 'forms' | 'batches' | 'batch-detail' | 'findings'>('overview');
+  const [batches, setBatches] = useState<Batch[]>([]);
+  const [findings, setFindings] = useState<Finding[]>([]);
+  const [overviewStats, setOverviewStats] = useState<WorkspaceStats>({ batches: 0, feedbackRecords: 0, findings: 0, pendingReview: 0, activeBatches: 0 });
+  const [batchSearch, setBatchSearch] = useState('');
+  const [batchStatus, setBatchStatus] = useState('');
+  const [batchPage, setBatchPage] = useState(1);
+  const [batchTotalPages, setBatchTotalPages] = useState(1);
+  const [batchTotal, setBatchTotal] = useState(0);
+  const [findingSearch, setFindingSearch] = useState('');
+  const [findingStatus, setFindingStatus] = useState('');
+  const [findingAspect, setFindingAspect] = useState('');
+  const [findingPage, setFindingPage] = useState(1);
+  const [findingTotalPages, setFindingTotalPages] = useState(1);
+  const [findingTotal, setFindingTotal] = useState(0);
+  const [selectedBatch, setSelectedBatch] = useState<BatchDetails | null>(null);
+  const [selectedFinding, setSelectedFinding] = useState<FindingDetails | null>(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editSummary, setEditSummary] = useState('');
+  const [editNote, setEditNote] = useState('');
+  const [csv, setCsv] = useState<File | null>(null);
+  const [batchTitle, setBatchTitle] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  const t = (key: TranslationKey) => translate(key, language);
+  const tb = (english: string, indonesian: string) => language === 'id' ? indonesian : english;
+
+  function changeLanguage(nextLanguage: Language) {
+    setLanguage(nextLanguage);
+  }
+
+  async function loadWorkspace(options: { batchPage?: number; findingPage?: number } = {}) {
+    const nextBatchPage = options.batchPage ?? batchPage;
+    const nextFindingPage = options.findingPage ?? findingPage;
+    const batchParams = new URLSearchParams({ page: String(nextBatchPage), pageSize: '10' });
+    if (batchSearch.trim()) batchParams.set('search', batchSearch.trim());
+    if (batchStatus) batchParams.set('status', batchStatus);
+    const findingParams = new URLSearchParams({ page: String(nextFindingPage), pageSize: '10' });
+    if (findingSearch.trim()) findingParams.set('search', findingSearch.trim());
+    if (findingStatus) findingParams.set('reviewStatus', findingStatus);
+    if (findingAspect.trim()) findingParams.set('aspectCode', findingAspect.trim());
+    const [batchResult, findingResult, summary] = await Promise.all([
+      api<PageResponse<Batch>>('/api/v1/feedback-intelligence/batches?' + batchParams.toString()),
+      api<PageResponse<Finding>>('/api/v1/feedback-intelligence/findings?' + findingParams.toString()),
+      api<WorkspaceStats>('/api/v1/feedback-intelligence/overview'),
+    ]);
+    setBatches(batchResult.items);
+    setBatchPage(batchResult.page);
+    setBatchTotalPages(batchResult.totalPages);
+    setBatchTotal(batchResult.total);
+    setFindings(findingResult.items);
+    setFindingPage(findingResult.page);
+    setFindingTotalPages(findingResult.totalPages);
+    setFindingTotal(findingResult.total);
+    setOverviewStats(summary);
+  }
+
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
+  useEffect(() => {
+    const existing = getToken();
+    if (!existing) return;
+    setTokenState(existing);
+    api<User>('/api/v1/auth/me').then(setUser).catch(() => {
+      setToken(null);
+      setTokenState(null);
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!token || !user) return;
+    loadWorkspace().catch((reason: unknown) => setError(reason instanceof Error ? reason.message : t('unableToLoadWorkspace')));
+  }, [token, user]);
+
+  const hasActiveBatches = overviewStats.activeBatches > 0 || Boolean(selectedBatch && ['queueing', 'pending', 'processing'].includes(selectedBatch.status));
+
+  useEffect(() => {
+    if (!token || !user || !hasActiveBatches) return;
+    const refresh = async () => {
+      try {
+        await loadWorkspace();
+        if (selectedBatch && ['queueing', 'pending', 'processing'].includes(selectedBatch.status)) {
+          const detail = await api<BatchDetails>('/api/v1/feedback-intelligence/batches/' + selectedBatch.id + '/results');
+          setSelectedBatch(detail);
+        }
+      } catch {
+        // Keep the last successfully loaded workspace visible during transient polling errors.
+      }
+    };
+    const timer = window.setInterval(() => { void refresh(); }, 3000);
+    return () => window.clearInterval(timer);
+  }, [token, user, hasActiveBatches, selectedBatch?.id, selectedBatch?.status]);
+
+  const stats = overviewStats;
+
+  async function login(event: FormEvent) {
+    event.preventDefault();
+    setLoading(true); setError('');
+    try {
+      const result = await api<{ accessToken: string; user: User }>('/api/v1/auth/login', {
+        method: 'POST', body: JSON.stringify({ email, password }),
+      });
+      setToken(result.accessToken);
+      setTokenState(result.accessToken);
+      setUser(result.user);
+      setPassword('');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('signInFailed'));
+    } finally { setLoading(false); }
+  }
+
+  function logout() {
+    setToken(null); setTokenState(null); setUser(null);
+    setBatches([]); setFindings([]); setOverviewStats({ batches: 0, feedbackRecords: 0, findings: 0, pendingReview: 0, activeBatches: 0 }); setSelectedBatch(null); setSelectedFinding(null);
+  }
+
+  async function openBatch(batch: Batch) {
+    setLoading(true); setError(''); setMessage('');
+    try {
+      const detail = await api<BatchDetails>('/api/v1/feedback-intelligence/batches/' + batch.id + '/results');
+      setSelectedBatch(detail);
+      setPage('batch-detail');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('unableToLoadBatch'));
+    } finally { setLoading(false); }
+  }
+
+  async function openFinding(finding: Finding) {
+    setSelectedFinding(null); setLoading(true); setError(''); setMessage('');
+    try {
+      const detail = await api<FindingDetails>('/api/v1/feedback-intelligence/findings/' + encodeURIComponent(finding.findingCode));
+      setSelectedFinding(detail);
+      setEditTitle(detail.issueTitle);
+      setEditSummary(detail.issueSummary);
+      setEditNote('');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('unableToLoadFinding'));
+    } finally { setLoading(false); }
+  }
+
+  async function importBatch(event: FormEvent) {
+    event.preventDefault();
+    if (!csv) { setError(t('selectCsvFirst')); return; }
+    if (csv.size > 10 * 1024 * 1024) { setError(t('csvSizeLimit')); return; }
+    setLoading(true); setError(''); setMessage('');
+    try {
+      const form = new FormData();
+      form.set('file', csv);
+      if (batchTitle) form.set('title', batchTitle);
+      form.set('source', 'csv_import');
+      const result = await api<{ batchCode: string; feedbackCount: number; status: string; queueError?: string }>('/api/v1/feedback-intelligence/batches', { method: 'POST', body: form });
+      setMessage(result.status === 'failed'
+        ? formatTranslation(t('importedQueueError'), { count: result.feedbackCount, code: result.batchCode, error: result.queueError ?? '' })
+        : formatTranslation(t('importedQueued'), { count: result.feedbackCount, code: result.batchCode }));
+      setCsv(null); setBatchTitle('');
+      await loadWorkspace({ batchPage: 1 });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('csvImportFailed'));
+    } finally { setLoading(false); }
+  }
+
+  async function review(action: 'approve' | 'reject' | 'edit') {
+    if (!selectedFinding) return;
+    setLoading(true); setError(''); setMessage('');
+    try {
+      const body = action === 'edit'
+        ? { action, issueTitle: editTitle, issueSummary: editSummary, note: editNote }
+        : { action, note: editNote || 'Reviewed in FeedbackTrace Node.js workspace.' };
+      await api('/api/v1/feedback-intelligence/findings/' + encodeURIComponent(selectedFinding.findingCode) + '/review', {
+        method: 'POST', body: JSON.stringify(body),
+      });
+      setMessage(formatTranslation(t('findingUpdated'), {
+        code: selectedFinding.findingCode,
+        action: translateToken(action, language),
+      }));
+      setSelectedFinding(null);
+      await loadWorkspace({ findingPage: 1 });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('reviewFailed'));
+    } finally { setLoading(false); }
+  }
+
+  async function retryBatch(batchId: number) {
+    setLoading(true); setError(''); setMessage('');
+    try {
+      const result = await api<{ jobId: string; alreadyQueued?: boolean }>('/api/v1/feedback-intelligence/batches/' + batchId + '/analyze', { method: 'POST' });
+      setMessage(result.alreadyQueued ? t('analysisAlreadyQueued') : t('analysisRequeued'));
+      await loadWorkspace();
+      const detail = await api<BatchDetails>('/api/v1/feedback-intelligence/batches/' + batchId + '/results');
+      setSelectedBatch(detail);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('retryQueueFailed'));
+    } finally { setLoading(false); }
+  }
+
+  async function deleteBatch(batch: Batch) {
+    const confirmed = window.confirm(
+      formatTranslation(t('deleteConfirm'), { code: batch.batchCode }),
+    );
+    if (!confirmed) return;
+
+    setLoading(true); setError(''); setMessage('');
+    try {
+      const result = await api<{ deletedRecords: number; deletedFindings: number }>(
+        '/api/v1/feedback-intelligence/batches/' + batch.id,
+        { method: 'DELETE' },
+      );
+      if (selectedBatch?.id === batch.id) {
+        setSelectedBatch(null);
+        setPage('batches');
+      }
+      setMessage(formatTranslation(t('deletedBatch'), {
+        code: batch.batchCode,
+        records: result.deletedRecords,
+        findings: result.deletedFindings,
+      }));
+      await loadWorkspace({ batchPage: 1 });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('deleteFailed'));
+    } finally { setLoading(false); }
+  }
+
+
+  if (!token || !user) {
+    return <main className="login-shell">
+      <section className="login-intro">
+        <div className="login-brand"><span className="brand-mark"><BrandGlyph /></span><span>Feedback<strong>Trace</strong></span></div>
+        <p className="eyebrow">{t('fromStudentVoices')}</p>
+        <h1>{t('loginSlogan')}</h1>
+        <p>{t('loginDescription')}</p>
+        <div className="login-steps">
+          <span><b>01</b> {t('analyzeFeedback')}</span>
+          <span><b>02</b> {t('reviewEvidence')}</span>
+          <span><b>03</b> {t('prioritizeAction')}</span>
+        </div>
+      </section>
+      <form className="login-card" onSubmit={login}>
+        <div className="login-card-heading"><span className="brand-mark"><BrandGlyph /></span><div><p className="eyebrow">{t('staffWorkspace')}</p><h2>{t('welcomeBack')}</h2></div></div>
+        <p className="muted">{t('signInDescription')}</p>
+        {error && <div className="alert error">{error}</div>}
+        <label>{t('email')}<input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+        <label>{t('password')}<input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+        <button className="primary full" disabled={loading}>{loading ? t('signingIn') : t('signIn')}</button>
+        <small className="muted">{t('setupStaffHint')}</small>
+      </form>
+    </main>;
+  }
+
+  const pageTitle = page === 'overview' ? 'Dashboard Overview'
+    : page === 'forms' ? 'Adaptive Forms'
+    : page === 'batches' ? 'Feedback Batches'
+    : page === 'findings' ? 'Findings & Evidence'
+    : 'Batch Details';
+
+  const sentimentTotals = findings.reduce((totals, finding) => {
+    Object.entries(finding.sentimentDistribution ?? {}).forEach(([label, count]) => {
+      const key = label.toLowerCase();
+      if (key.includes('positive') || key.includes('positif')) totals.positive += count;
+      else if (key.includes('neutral') || key.includes('netral')) totals.neutral += count;
+      else if (key.includes('negative') || key.includes('negatif')) totals.negative += count;
+    });
+    return totals;
+  }, { positive: 0, neutral: 0, negative: 0 });
+  const sentimentTotal = sentimentTotals.positive + sentimentTotals.neutral + sentimentTotals.negative;
+  const positiveEnd = sentimentTotal ? sentimentTotals.positive / sentimentTotal * 100 : 0;
+  const neutralEnd = sentimentTotal ? positiveEnd + sentimentTotals.neutral / sentimentTotal * 100 : 0;
+  const sentimentBackground = sentimentTotal
+    ? `conic-gradient(#1689eb 0% ${positiveEnd}%, #aebdce ${positiveEnd}% ${neutralEnd}%, #f59b21 ${neutralEnd}% 100%)`
+    : 'conic-gradient(#d9e5f2 0% 100%)';
+  const aspectCounts = Array.from(findings.reduce((counts, finding) => {
+    const label = translateToken(finding.aspectCode, language);
+    counts.set(label, (counts.get(label) ?? 0) + 1);
+    return counts;
+  }, new Map<string, number>()).entries()).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const maxAspectCount = Math.max(1, ...aspectCounts.map(([, count]) => count));
+
+  return <div className="app-shell">
+    <aside className="sidebar">
+      <a className="brand" href="#" onClick={(event) => { event.preventDefault(); setPage('overview'); }}>
+        <span className="brand-mark"><BrandGlyph /></span>
+        <span><b>Feedback<span>Trace</span></b><small>{t('brandTagline')}</small></span>
+      </a>
+      <p className="nav-label">{t('mainMenu')}</p>
+      {(['overview', 'forms', 'batches', 'findings'] as const).map((item) =>
+        <button key={item} className={'nav-item ' + (page === item || (item === 'batches' && page === 'batch-detail') ? 'active' : '')}
+          onClick={() => { setPage(item); setSelectedFinding(null); setSelectedBatch(null); }}>
+          {item === 'forms' ? t('adaptiveForms') :
+            ({ overview: 'Dashboard Overview', batches: 'Feedback Batches', findings: 'Findings & Evidence' } as const)[item]}
+        </button>)}
+
+      <div className="sidebar-note"><span className="sidebar-note-dot" /><div><b>FeedbackTrace AI</b><small>{t('evidenceLedImprovement')}</small></div></div>
+      <div className="sidebar-bottom"><div><b>{user.name}</b><small>{translateToken(user.role, language)}</small></div><button className="quiet" onClick={logout}>{t('signOut')}</button></div>
+    </aside>
+    <main className="main">
+      <header className="topbar">
+        <div className="breadcrumbs"><span>FeedbackTrace</span><b>/</b><strong>{pageTitle}</strong></div>
+        <div className="topbar-controls"><LanguageSwitcher language={language} onChange={changeLanguage} /><div className="topbar-user"><span className="user-avatar">{user.name.slice(0, 1).toUpperCase()}</span><span className="user-label">{user.email}</span></div></div>
+      </header>
+      <section className="content">
+        {message && <div className="alert success">{message}</div>}
+        {error && <div className="alert error">{error}</div>}
+        {page === 'overview' && <>
+          <section className="welcome-banner">
+            <div className="welcome-copy">
+              <p className="eyebrow">{t('studentFeedbackIntelligence')}</p>
+              <h1>{t('overviewHeadline')}</h1>
+              <p>{t('overviewDescription')}</p>
+              <button className="primary" onClick={() => setPage('batches')}>{t('importStudentFeedback')} <span aria-hidden="true">→</span></button>
+            </div>
+            <div className="welcome-visual" aria-hidden="true"><div className="welcome-orbit orbit-one" /><div className="welcome-orbit orbit-two" /><div className="welcome-bubble"><span /><span /><span /></div><div className="welcome-spark">✦</div></div>
+          </section>
+
+          <div className="overview-section-heading"><div><p className="eyebrow">{t('workspaceSnapshot')}</p><h2>{t('feedbackAtGlance')}</h2></div><span className="live-indicator">{t('liveWorkspaceData')}</span></div>
+          <div className="stat-grid overview-stats">
+            <Stat label={t('totalBatches')} value={stats.batches} />
+            <Stat label={t('totalFeedback')} value={stats.feedbackRecords} />
+            <Stat label={t('consolidatedFindings')} value={stats.findings} />
+            <Stat label={t('awaitingStaffReview')} value={stats.pendingReview} />
+          </div>
+
+          <div className="analytics-grid">
+            <section className="analytics-card">
+              <header><div><p className="eyebrow">{t('sentimentOverview')}</p><h2>{t('studentSentiment')}</h2></div><span className="chart-context">{t('loadedFindings')}</span></header>
+              <div className="sentiment-layout">
+                <div className="donut-chart" style={{ background: sentimentBackground }}><div className="donut-hole"><strong>{sentimentTotal.toLocaleString()}</strong><span>{t('mentions')}</span></div></div>
+                <div className="sentiment-legend">
+                  <div><i className="legend-dot positive" /><span>{t('positive')}</span><b>{sentimentTotals.positive.toLocaleString()}</b></div>
+                  <div><i className="legend-dot neutral" /><span>{t('neutral')}</span><b>{sentimentTotals.neutral.toLocaleString()}</b></div>
+                  <div><i className="legend-dot negative" /><span>{t('negative')}</span><b>{sentimentTotals.negative.toLocaleString()}</b></div>
+                </div>
+              </div>
+              <p className="chart-footnote">{t('sentimentFootnote')}</p>
+            </section>
+            <section className="analytics-card">
+              <header><div><p className="eyebrow">{t('serviceThemes')}</p><h2>{t('mostRepresentedAspects')}</h2></div><span className="chart-context">{t('currentPage')}</span></header>
+              {aspectCounts.length ? <div className="aspect-chart">{aspectCounts.map(([label, count]) =>
+                <div className="aspect-bar-row" key={label}>
+                  <span title={label}>{label}</span><div className="aspect-track"><div className="aspect-bar" style={{ width: (count / maxAspectCount * 100) + '%' }} /></div><b>{count}</b>
+                </div>)}</div> : <p className="empty-chart">{t('noServiceAspects')}</p>}
+              <p className="chart-footnote">{t('findingsPageCountNote')}</p>
+            </section>
+          </div>
+
+          <div className="overview-section-heading workflow-heading"><div><p className="eyebrow">{t('fromFeedbackToAction')}</p><h2>{t('howItWorks')}</h2></div></div>
+          <div className="workflow-grid">
+            <button className="workflow-card" onClick={() => setPage('batches')}>
+              <span className="workflow-number">01</span><span className="workflow-icon speech-icon">•••</span>
+              <b>{t('analyzeFeedback')}</b><p>{language === 'id' ? 'AI mengidentifikasi aspek layanan, sentimen, dan alasan di balik masukan mahasiswa.' : 'AI identifies service aspects, sentiment, and the reasons behind student feedback.'}</p>
+              <span className="workflow-task student-feedback-intelligence">{t('studentFeedbackIntelligenceName')}</span>
+            </button>
+            <button className="workflow-card" onClick={() => setPage('findings')}>
+              <span className="workflow-number">02</span><span className="workflow-icon chart-icon">↗</span>
+              <b>{t('prioritizeServiceIssues')}</b><p>{t('prioritizeDescription')}</p>
+              <span className="workflow-task student-2-problem-identification">{t('student2ProblemIdentification')}</span>
+            </button>
+            <button className="workflow-card" onClick={() => setPage('forms')}>
+              <span className="workflow-number">03</span><span className="workflow-icon idea-icon">✦</span>
+              <b>{t('developRecommendations')}</b><p>{t('recommendationsDescription')}</p>
+              <span className="workflow-task student-1-adaptive-form-generation">{t('student1AdaptiveFormGeneration')}</span>
+            </button>
+          </div>
+
+          <section className="value-strip">
+            <h2>{t('whyFeedbackTrace')}</h2>
+            <div><b>{t('understandStudentVoices')}</b><span>{t('structuredFeedbackInsight')}</span></div>
+            <div><b>{t('preserveOriginalEvidence')}</b><span>{t('traceableSourceComments')}</span></div>
+            <div><b>{t('setServicePriorities')}</b><span>{t('focusImportantIssues')}</span></div>
+            <div><b>{t('supportBetterDecisions')}</b><span>{t('clearImprovementDirection')}</span></div>
+          </section>
+
+          <Panel title={t('latestFeedbackBatches')}><BatchTable batches={batches.slice(0, 6)} onSelect={openBatch} onDelete={deleteBatch} language={language} /></Panel>
+          <Panel title={t('recentFindings')}><FindingTable findings={findings.slice(0, 6)} onSelect={openFinding} language={language} /></Panel>
+        </>}
+        {page === 'batches' && <>
+          <div className="page-heading"><div><p className="eyebrow">{t('studentFeedbackIntelligenceInputProcessing')}</p><h1>{t('feedbackBatches')}</h1><p className="muted">{t('uploadQueueDescription')}</p></div></div>
+          <Panel title={t('importFeedbackCsv')}>
+            <form className="import-form" onSubmit={importBatch}>
+              <label>{t('batchTitle')}<input value={batchTitle} onChange={(e) => setBatchTitle(e.target.value)} placeholder={t('batchTitlePlaceholder')} /></label>
+              <label>{t('csvFile')}<input type="file" accept=".csv,text/csv" onChange={(e) => setCsv(e.target.files?.[0] ?? null)} required /></label>
+              <p className="muted">{t('csvRequiredNote')}</p>
+              <button className="primary" disabled={loading || !csv}>{loading ? t('importing') : t('importAndQueue')}</button>
+            </form>
+          </Panel>
+          <Panel title={t('allBatches')}>
+            <div className="filter-row">
+              <label>{t('search')}<input value={batchSearch} onChange={(e) => setBatchSearch(e.target.value)} placeholder={t('batchSearchPlaceholder')} /></label>
+              <label>{t('status')}<select value={batchStatus} onChange={(e) => setBatchStatus(e.target.value)}><option value="">{t('allStatuses')}</option><option value="queueing">{t('queueing')}</option><option value="pending">{t('pending')}</option><option value="processing">{t('processing')}</option><option value="completed">{t('completed')}</option><option value="partially_completed">{t('partial')}</option><option value="failed">{t('failed')}</option></select></label>
+              <button className="primary" disabled={loading} onClick={() => void loadWorkspace({ batchPage: 1 })}>{t('applyFilters')}</button>
+            </div>
+            <BatchTable batches={batches} onSelect={openBatch} onDelete={deleteBatch} language={language} />
+            <Pagination page={batchPage} totalPages={batchTotalPages} total={batchTotal} onChange={(next) => void loadWorkspace({ batchPage: next })} language={language} />
+          </Panel>
+        </>}
+        {page === 'batch-detail' && selectedBatch && <>
+          <div className="page-heading">
+            <div><p className="eyebrow">STUDENT 2 · {selectedBatch.batchCode}</p><h1>{selectedBatch.title || selectedBatch.batchCode}</h1><p className="muted">{t('batchStatus')}: {translateToken(selectedBatch.status, language)}</p></div>
+            <div className="actions">
+              {['failed', 'partially_completed'].includes(selectedBatch.status) && <button className="primary" disabled={loading} onClick={() => retryBatch(selectedBatch.id)}>{t('retryAnalysis')}</button>}
+              {!['queueing', 'pending', 'processing'].includes(selectedBatch.status) && <button className="danger" disabled={loading} onClick={() => void deleteBatch(selectedBatch)}>{t('deleteBatch')}</button>}
+              <button onClick={() => { setSelectedBatch(null); setPage('batches'); }}>{t('backToBatches')}</button>
+            </div>
+          </div>
+          {selectedBatch.stats && <div className="progress-panel">
+            <div className="progress-caption"><b>{t('analysisProgress')}</b><span>{selectedBatch.stats.progressPercent ?? 0}%</span></div>
+            <div className="progress-track"><div className="progress-fill" style={{ width: (selectedBatch.stats.progressPercent ?? 0) + '%' }} /></div>
+            <small>{selectedBatch.stats.processedFeedbacks ?? 0} / {selectedBatch.stats.totalFeedbacks ?? selectedBatch.records.length} {t('recordsProcessed')}</small>
+            {selectedBatch.errorMessage && <p className="muted">{selectedBatch.errorMessage}</p>}
+          </div>}
+          <div className="stat-grid">
+            <Stat label={t('feedbackRecords')} value={selectedBatch.records.length} />
+            <Stat label={t('consolidatedFindings')} value={selectedBatch.findings.length} />
+            <Stat label={t('analyzed')} value={selectedBatch.records.filter((record) => record.analysis?.status === 'analyzed').length} />
+            <Stat label={t('failedOrSkipped')} value={selectedBatch.records.filter((record) => ['failed', 'skipped'].includes(record.analysis?.status ?? '')).length} />
+          </div>
+          <Panel title={t('originalFeedbackAndEvidence')}>
+            {selectedBatch.records.map((record) => <article className="feedback-detail" key={record.id}>
+              <div className="evidence-heading"><b>{record.feedbackId}{record.feedbackIdGenerated ? ' · ' + t('generated') : ''}</b><span>{record.questionId ?? t('questionNotSupplied')}</span><span className={'status ' + (record.analysis?.status ?? 'pending')}>{translateToken(record.analysis?.status ?? 'pending', language)}</span></div>
+              <p className="source-comment">{record.commentText || t('emptyComment')}</p>
+              {record.analysis?.errorMessage && <p className="muted">{record.analysis.errorMessage}</p>}
+              {record.analysis?.aspectMentions.map((mention, index) => <div className="mention-detail" key={record.id + '-' + index}>
+                <div className="evidence-heading"><b>{translateToken(mention.proposedAspectLabel || mention.aspectCode, language)}</b><span>{translateToken(mention.sentiment, language)}</span><span>{translateToken(mention.reasonCategory, language)}</span></div>
+                <p className="muted">{mention.reasonDescription || t('noReasonDescription')}</p>
+                {mention.evidence.map((item, evidenceIndex) => <blockquote className="evidence-quote" key={evidenceIndex}>
+                  “{item.quote}” <small>{translateToken(item.status, language)} · {item.startChar ?? '—'}–{item.endChar ?? '—'}</small>
+                </blockquote>)}
+              </div>)}
+            </article>)}
+          </Panel>
+        </>}
+        {page === 'findings' && <>
+          <div className="page-heading"><div><p className="eyebrow">{t('studentFeedbackIntelligenceHumanValidation')}</p><h1>{t('findingReview')}</h1><p className="muted">{t('approvedEligible')}</p></div></div>
+          {selectedFinding && <Panel title={selectedFinding.findingCode}>
+            <h3>{selectedFinding.issueTitle}</h3><p>{selectedFinding.issueSummary}</p>
+            <p className="muted">{t('aspect')}: {translateToken(selectedFinding.aspectCode, language)} · {t('support')}: {selectedFinding.uniqueFeedbackCount} {t('feedback')} / {selectedFinding.mentionCount} {t('mentions')}</p>
+            <div className="evidence-heading">{Object.entries(selectedFinding.sentimentDistribution ?? {}).map(([label, count]) => <span key={label}>{translateToken(label, language)}: {count}</span>)}</div>
+            {selectedFinding.minorityViews?.length > 0 && <div className="detail-list"><b>{t('minorityViews')}</b>{selectedFinding.minorityViews.map((view, index) => <p key={index} className="muted">{view.feedback_id || t('feedbackFallback')} · {translateToken(view.sentiment || 'different_view', language)} · {view.summary || t('alternativeViewRetained')}</p>)}</div>}
+            <div className="detail-list"><b>{t('supportingOriginalFeedback')}</b>
+              {selectedFinding.feedbackLinks.map((link) => <article className="feedback-detail" key={link.feedbackRecord.id}>
+                <div className="evidence-heading"><b>{link.feedbackRecord.feedbackId}{link.feedbackRecord.feedbackIdGenerated ? ' · generated' : ''}</b><span>{link.feedbackRecord.questionId ?? 'Question not supplied'}</span></div>
+                <p className="source-comment">{link.feedbackRecord.commentText}</p>
+                {link.feedbackRecord.analysis?.aspectMentions.flatMap((mention) => mention.evidence).map((item, index) =>
+                  <blockquote className="evidence-quote" key={index}>“{item.quote}” <small>{translateToken(item.status, language)}</small></blockquote>)}
+              </article>)}
+            </div>
+            {selectedFinding.reviewStatus === 'pending_review' ? <>
+              <div className="import-form">
+                <label>{t('editedIssueTitle')}<input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} maxLength={255} /></label>
+                <label>{t('editedIssueSummary')}<textarea value={editSummary} onChange={(e) => setEditSummary(e.target.value)} rows={3} maxLength={2000} /></label>
+                <label>{t('staffNote')}<textarea value={editNote} onChange={(e) => setEditNote(e.target.value)} rows={2} maxLength={2000} /></label>
+              </div>
+              <div className="actions">
+                <button className="primary" disabled={loading || !editTitle.trim() || !editSummary.trim()} onClick={() => review('edit')}>{t('saveEdits')}</button>
+                <button className="primary" disabled={loading} onClick={() => review('approve')}>{t('approveFinding')}</button>
+                <button className="danger" disabled={loading} onClick={() => review('reject')}>{t('rejectFinding')}</button>
+                <button onClick={() => setSelectedFinding(null)}>{t('close')}</button>
+              </div>
+            </> : <p className="muted">{t('alreadyReviewedHistory')} {selectedFinding.reviews.map((item) => translateToken(item.action, language) + ' · ' + (item.reviewer?.name ?? 'unknown reviewer')).join(' · ') || t('noActionsRecorded')}</p>}
+          </Panel>}
+          <Panel title={t('consolidatedFindings')}>
+            <div className="filter-row">
+              <label>{t('search')}<input value={findingSearch} onChange={(e) => setFindingSearch(e.target.value)} placeholder={t('findingSearchPlaceholder')} /></label>
+              <label>{t('reviewStatus')}<select value={findingStatus} onChange={(e) => setFindingStatus(e.target.value)}><option value="">{t('allStatuses')}</option><option value="pending_review">{t('pendingReview')}</option><option value="approved">{t('approved')}</option><option value="rejected">{t('rejected')}</option></select></label>
+              <label>{t('aspect')}<input value={findingAspect} onChange={(e) => setFindingAspect(e.target.value)} placeholder={t('aspectPlaceholder')} /></label>
+              <button className="primary" disabled={loading} onClick={() => void loadWorkspace({ findingPage: 1 })}>{t('applyFilters')}</button>
+            </div>
+            <FindingTable findings={findings} onSelect={openFinding} language={language} />
+            <Pagination page={findingPage} totalPages={findingTotalPages} total={findingTotal} onChange={(next) => void loadWorkspace({ findingPage: next })} language={language} />
+          </Panel>
+        </>}
+        {page === 'forms' && <FormBuilderWorkspace language={language} />}
+      </section>
+    </main>
+  </div>;
+}
+
