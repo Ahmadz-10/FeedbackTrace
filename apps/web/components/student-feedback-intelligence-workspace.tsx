@@ -5,13 +5,13 @@ export function Pagination({ page, totalPages, total, onChange, language = 'en' 
   page: number; totalPages: number; total: number; onChange: (page: number) => void; language?: Language;
 }) {
   return <div className="pagination">
-    <small>{total.toLocaleString()} {translate('records', language)} · {translate('page', language)} {page} {translate('of', language)} {Math.max(1, totalPages)}</small>
+    <small>{total.toLocaleString(language === 'id' ? 'id-ID' : 'en-US')} {translate('records', language)} · {translate('page', language)} {page} {translate('of', language)} {Math.max(1, totalPages)}</small>
     <div><button disabled={page <= 1} onClick={() => onChange(page - 1)}>{translate('previous', language)}</button><button disabled={page >= totalPages} onClick={() => onChange(page + 1)}>{translate('next', language)}</button></div>
   </div>;
 }
 
 export function Stat({ label, value }: { label: string; value: number }) {
-  return <article className="stat-card"><span>{label}</span><strong>{value.toLocaleString()}</strong></article>;
+  return <article className="stat-card"><span>{label}</span><strong>{value.toLocaleString(language === 'id' ? 'id-ID' : 'en-US')}</strong></article>;
 }
 
 export function Panel({ title, children }: { title: string; children: ReactNode }) {
