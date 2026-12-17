@@ -698,8 +698,8 @@ export default function HomePage() {
           <div className="stat-grid">
             <Stat label={t('feedbackRecords')} value={selectedBatch.records.length}  language={language} />
             <Stat label={t('consolidatedFindings')} value={selectedBatch.findings.length}  language={language} />
-            <Stat label={t('analyzed')} value={selectedBatch.records.filter((record) => record.analysis?.status === 'analyzed').length} />
-            <Stat label={t('failedOrSkipped')} value={selectedBatch.records.filter((record) => ['failed', 'skipped'].includes(record.analysis?.status ?? '')).length} />
+            <Stat label={t('analyzed')} value={selectedBatch.records.filter((record) => record.analysis?.status === 'analyzed').length} language={language} />
+            <Stat label={t('failedOrSkipped')} value={selectedBatch.records.filter((record) => ['failed', 'skipped'].includes(record.analysis?.status ?? '')).length} language={language} />
             <Stat label={tb('Rated responses', 'Respons dengan rating')} value={selectedRatingSummary.count}  language={language} />
             <Stat label={tb('Avg. normalized scale position (0–100)', 'Rata-rata posisi skala ternormalisasi (0–100)')} value={selectedRatingSummary.count ? Math.round(selectedRatingSummary.normalizedTotal / selectedRatingSummary.count) : 0}  language={language} />
           </div>
