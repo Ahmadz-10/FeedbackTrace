@@ -593,10 +593,10 @@ export default function HomePage() {
 
           <div className="overview-section-heading"><div><p className="eyebrow">{t('workspaceSnapshot')}</p><h2>{t('feedbackAtGlance')}</h2></div><span className="live-indicator">{t('liveWorkspaceData')}</span></div>
           <div className="stat-grid overview-stats">
-            <Stat label={t('totalBatches')} value={stats.batches} />
-            <Stat label={t('totalFeedback')} value={stats.feedbackRecords} />
-            <Stat label={t('consolidatedFindings')} value={stats.findings} />
-            <Stat label={t('awaitingStaffReview')} value={stats.pendingReview} />
+            <Stat label={t('totalBatches')} value={stats.batches}  language={language} />
+            <Stat label={t('totalFeedback')} value={stats.feedbackRecords}  language={language} />
+            <Stat label={t('consolidatedFindings')} value={stats.findings}  language={language} />
+            <Stat label={t('awaitingStaffReview')} value={stats.pendingReview}  language={language} />
           </div>
 
           <div className="analytics-grid">
@@ -696,12 +696,12 @@ export default function HomePage() {
             {selectedBatch.errorMessage && <p className="muted">{selectedBatch.errorMessage}</p>}
           </div>}
           <div className="stat-grid">
-            <Stat label={t('feedbackRecords')} value={selectedBatch.records.length} />
-            <Stat label={t('consolidatedFindings')} value={selectedBatch.findings.length} />
+            <Stat label={t('feedbackRecords')} value={selectedBatch.records.length}  language={language} />
+            <Stat label={t('consolidatedFindings')} value={selectedBatch.findings.length}  language={language} />
             <Stat label={t('analyzed')} value={selectedBatch.records.filter((record) => record.analysis?.status === 'analyzed').length} />
             <Stat label={t('failedOrSkipped')} value={selectedBatch.records.filter((record) => ['failed', 'skipped'].includes(record.analysis?.status ?? '')).length} />
-            <Stat label={tb('Rated responses', 'Respons dengan rating')} value={selectedRatingSummary.count} />
-            <Stat label={tb('Avg. normalized scale position (0–100)', 'Rata-rata posisi skala ternormalisasi (0–100)')} value={selectedRatingSummary.count ? Math.round(selectedRatingSummary.normalizedTotal / selectedRatingSummary.count) : 0} />
+            <Stat label={tb('Rated responses', 'Respons dengan rating')} value={selectedRatingSummary.count}  language={language} />
+            <Stat label={tb('Avg. normalized scale position (0–100)', 'Rata-rata posisi skala ternormalisasi (0–100)')} value={selectedRatingSummary.count ? Math.round(selectedRatingSummary.normalizedTotal / selectedRatingSummary.count) : 0}  language={language} />
           </div>
           {selectedRatingSummary.count > 0 && <p className="muted">{tb('The normalized average maps each declared rating range to 0–100 for display. It is not a satisfaction percentage. The meaning and direction of each score must be read from the original questionnaire labels.', 'Rata-rata ternormalisasi memetakan setiap rentang rating ke 0–100 untuk ditampilkan. Nilai ini bukan persentase kepuasan. Arti dan arah skor harus mengikuti label pada kuesioner asli.')}</p>}
           {selectedBatch.records.some((record) => record.responseStage === 'initial' || record.formId === 'FORM-1') && batches.some((batch) => batch.id !== selectedBatch.id) && <Panel title={tb('Two-stage integrated assessment', 'Penilaian terintegrasi dua tahap')}>
@@ -717,10 +717,10 @@ export default function HomePage() {
             </div>
             {selectedIntegratedAssessment && <div className="feedback-detail">
               <div className="stat-grid">
-                <Stat label={tb('Approved initial findings', 'Temuan awal disetujui')} value={selectedIntegratedAssessment.approvedInitialFindingCount} />
-                <Stat label={tb('Follow-up responses', 'Respons lanjutan')} value={selectedIntegratedAssessment.totalFollowUpResponses} />
-                <Stat label={tb('Linked to this initial batch', 'Terhubung ke batch awal ini')} value={selectedIntegratedAssessment.responsesLinkedToSelectedInitialBatch} />
-                {selectedIntegratedAssessment.followUpLinkCoveragePercent !== null && <Stat label={tb('Link coverage (%)', 'Cakupan tautan (%)')} value={selectedIntegratedAssessment.followUpLinkCoveragePercent} />}
+                <Stat label={tb('Approved initial findings', 'Temuan awal disetujui')} value={selectedIntegratedAssessment.approvedInitialFindingCount}  language={language} />
+                <Stat label={tb('Follow-up responses', 'Respons lanjutan')} value={selectedIntegratedAssessment.totalFollowUpResponses}  language={language} />
+                <Stat label={tb('Linked to this initial batch', 'Terhubung ke batch awal ini')} value={selectedIntegratedAssessment.responsesLinkedToSelectedInitialBatch}  language={language} />
+                {selectedIntegratedAssessment.followUpLinkCoveragePercent !== null && <Stat label={tb('Link coverage (%)', 'Cakupan tautan (%)')} value={selectedIntegratedAssessment.followUpLinkCoveragePercent}  language={language} />}
               </div>
               {selectedIntegratedAssessment.followUpLinkCoveragePercent === null && <p className="muted">{tb('Link coverage is unavailable because this follow-up batch has no responses.', 'Cakupan tautan belum dapat dihitung karena batch tindak lanjut belum memiliki respons.')}</p>}
               <p className="muted">{tb('Follow-up responses linked to other initial findings', 'Respons yang tertaut ke temuan awal lain')}: {selectedIntegratedAssessment.responsesLinkedToOtherInitialFindings} · {tb('Unlinked', 'Belum tertaut')}: {selectedIntegratedAssessment.unlinkedFollowUpResponses} · {tb('Unresolved references', 'Referensi tidak ditemukan')}: {selectedIntegratedAssessment.unresolvedFindingReferences}</p>
@@ -744,8 +744,8 @@ export default function HomePage() {
           {selectedProblemIdentification && selectedProblemIdentification.totalApprovedFindings > 0 && <Panel title={tb('Problem identification and follow-up criteria', 'Identifikasi masalah dan kriteria tindak lanjut')}>
             <p className="muted">{tb('Only staff-approved findings are included. Target groups are derived from source responses and are suggestions for investigation, not contact authorization.', 'Hanya temuan yang telah disetujui staf yang ditampilkan. Kelompok sasaran diambil dari respons sumber dan merupakan saran investigasi, bukan izin untuk menghubungi responden.')}</p>
             <div className="stat-grid">
-              <Stat label={tb('Approved findings', 'Temuan disetujui')} value={selectedProblemIdentification.totalApprovedFindings} />
-              <Stat label={tb('Follow-up criteria', 'Kriteria tindak lanjut')} value={selectedProblemIdentification.followUpCriteriaCount} />
+              <Stat label={tb('Approved findings', 'Temuan disetujui')} value={selectedProblemIdentification.totalApprovedFindings}  language={language} />
+              <Stat label={tb('Follow-up criteria', 'Kriteria tindak lanjut')} value={selectedProblemIdentification.followUpCriteriaCount}  language={language} />
             </div>
             {selectedProblemIdentification.items.map((item) => <article className="feedback-detail" key={item.findingId}>
               <div className="evidence-heading"><b>{item.findingId} · {item.issueTitle}</b><span>{translateToken(item.findingType, language)}</span><span>{translateToken(item.status, language)}</span></div>
