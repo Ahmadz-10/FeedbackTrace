@@ -603,12 +603,12 @@ export default function HomePage() {
             <section className="analytics-card">
               <header><div><p className="eyebrow">{t('sentimentOverview')}</p><h2>{t('studentSentiment')}</h2></div><span className="chart-context">{tb('Whole archive', 'Seluruh arsip')}</span></header>
               <div className="sentiment-layout">
-                <div className="donut-chart" style={{ background: sentimentBackground }}><div className="donut-hole"><strong>{sentimentTotal.toLocaleString()}</strong><span>{t('mentions')}</span></div></div>
+                <div className="donut-chart" style={{ background: sentimentBackground }}><div className="donut-hole"><strong>{sentimentTotal.toLocaleString(language === 'id' ? 'id-ID' : 'en-US')}</strong><span>{t('mentions')}</span></div></div>
                 <div className="sentiment-legend">
-                  <div><i className="legend-dot positive" /><span>{t('positive')}</span><b>{sentimentTotals.positive.toLocaleString()}</b></div>
-                  <div><i className="legend-dot neutral" /><span>{t('neutral')}</span><b>{sentimentTotals.neutral.toLocaleString()}</b></div>
-                  <div><i className="legend-dot negative" /><span>{t('negative')}</span><b>{sentimentTotals.negative.toLocaleString()}</b></div>
-                  <div><i className="legend-dot mixed" /><span>{tb('Mixed', 'Campuran')}</span><b>{sentimentTotals.mixed.toLocaleString()}</b></div>
+                  <div><i className="legend-dot positive" /><span>{t('positive')}</span><b>{sentimentTotals.positive.toLocaleString(language === 'id' ? 'id-ID' : 'en-US')}</b></div>
+                  <div><i className="legend-dot neutral" /><span>{t('neutral')}</span><b>{sentimentTotals.neutral.toLocaleString(language === 'id' ? 'id-ID' : 'en-US')}</b></div>
+                  <div><i className="legend-dot negative" /><span>{t('negative')}</span><b>{sentimentTotals.negative.toLocaleString(language === 'id' ? 'id-ID' : 'en-US')}</b></div>
+                  <div><i className="legend-dot mixed" /><span>{tb('Mixed', 'Campuran')}</span><b>{sentimentTotals.mixed.toLocaleString(language === 'id' ? 'id-ID' : 'en-US')}</b></div>
                 </div>
               </div>
               {sentimentTotal === 0 && <p className="empty-chart">{tb('No sentiment classifications yet. Check the analysis coverage above before interpreting this chart.', 'Belum ada klasifikasi sentimen. Periksa cakupan analisis sebelum membaca grafik ini.')}</p>}
@@ -819,7 +819,7 @@ export default function HomePage() {
                 {record.analysis.relationshipReviews && record.analysis.relationshipReviews.length > 0 && <div className="detail-list">
                   <b>{tb('Relationship review history', 'Riwayat peninjauan hubungan')}</b>
                   {record.analysis.relationshipReviews.map((review) => <p className="muted" key={review.id}>
-                    {new Date(review.createdAt).toLocaleString(language === 'id' ? 'id-ID' : 'en-US')} · {review.reviewer?.name || tb('Staff account', 'Akun staf')} · {translateToken(review.action, language)} · {translateToken(review.previousType, language)} → {translateToken(review.newType, language)}{review.note ? ` · ${review.note}` : ''}
+                    {new Date(review.createdAt).toLocaleString(language === 'id' ? 'id-ID' : 'en-US', { timeZone: 'Asia/Jakarta' })} · {review.reviewer?.name || tb('Staff account', 'Akun staf')} · {translateToken(review.action, language)} · {translateToken(review.previousType, language)} → {translateToken(review.newType, language)}{review.note ? ` · ${review.note}` : ''}
                   </p>)}
                 </div>}
                 {!record.analysis.findingRelationship.reviewStatus && <div className="actions">
