@@ -10,7 +10,7 @@ export function Pagination({ page, totalPages, total, onChange, language = 'en' 
   </div>;
 }
 
-export function Stat({ label, value }: { label: string; value: number }) {
+export function Stat({ label, value, language = 'en' }: { label: string; value: number; language?: Language }) {
   return <article className="stat-card"><span>{label}</span><strong>{value.toLocaleString(language === 'id' ? 'id-ID' : 'en-US')}</strong></article>;
 }
 
