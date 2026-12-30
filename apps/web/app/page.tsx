@@ -5,6 +5,9 @@ import { api, getToken, setToken } from '@/lib/api';
 import { formatTranslation, translate, translateToken, type Language, type TranslationKey } from '@/lib/i18n';
 import { BatchTable, FindingTable, Pagination, Panel, Stat } from '@/components/student-feedback-intelligence-workspace';
 import { FormBuilderWorkspace } from '@/components/form-builder-workspace';
+import { AppDialog } from '@/components/app-dialog';
+import { ActionCenterPanel, type ActionCenterData } from '@/components/action-center-panel';
+import type { ActionCenterAiSummary } from '@/types/action-center';
 
 type User = { id: number; name: string; email: string; role: string };
 type PageResponse<T> = { items: T[]; page: number; pageSize: number; total: number; totalPages: number };
@@ -181,7 +184,7 @@ function BrandGlyph() {
 
 export default function HomePage() {
   const [token, setTokenState] = useState<string | null>(null);
-  const [language, setLanguage] = useState<Language>('en');
+  const [language, setLanguage] = useState<Language>('id');
   const [user, setUser] = useState<User | null>(null);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -189,6 +192,9 @@ export default function HomePage() {
   const [batches, setBatches] = useState<Batch[]>([]);
   const [findings, setFindings] = useState<Finding[]>([]);
   const [overviewStats, setOverviewStats] = useState<WorkspaceStats>({ batches: 0, feedbackRecords: 0, findings: 0, pendingReview: 0, activeBatches: 0 });
+  const [actionCenter, setActionCenter] = useState<ActionCenterData | null>(null);
+  const [actionCenterSummary, setActionCenterSummary] = useState<ActionCenterAiSummary | null>(null);
+  const [actionCenterLoading, setActionCenterLoading] = useState(false);
   const [batchSearch, setBatchSearch] = useState('');
   const [batchStatus, setBatchStatus] = useState('');
   const [batchPage, setBatchPage] = useState(1);
@@ -218,6 +224,8 @@ export default function HomePage() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [batchToDelete, setBatchToDelete] = useState<Batch | null>(null);
+  const [deleteDialogError, setDeleteDialogError] = useState('');
 
   const t = (key: TranslationKey) => translate(key, language);
   const tb = (english: string, indonesian: string) => language === 'id' ? indonesian : english;
@@ -236,10 +244,11 @@ export default function HomePage() {
     if (findingSearch.trim()) findingParams.set('search', findingSearch.trim());
     if (findingStatus) findingParams.set('reviewStatus', findingStatus);
     if (findingAspect.trim()) findingParams.set('aspectCode', findingAspect.trim());
-    const [batchResult, findingResult, summary] = await Promise.all([
+    const [batchResult, findingResult, summary, actionCenterResult] = await Promise.all([
       api<PageResponse<Batch>>('/api/v1/feedback-intelligence/batches?' + batchParams.toString()),
       api<PageResponse<Finding>>('/api/v1/feedback-intelligence/findings?' + findingParams.toString()),
       api<WorkspaceStats>('/api/v1/feedback-intelligence/overview'),
+      api<ActionCenterData>('/api/v1/feedback-intelligence/action-center'),
     ]);
     setBatches(batchResult.items);
     setBatchPage(batchResult.page);
@@ -250,6 +259,7 @@ export default function HomePage() {
     setFindingTotalPages(findingResult.totalPages);
     setFindingTotal(findingResult.total);
     setOverviewStats(summary);
+    setActionCenter(actionCenterResult);
   }
 
 
@@ -340,6 +350,33 @@ export default function HomePage() {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : t('unableToLoadBatch'));
     } finally { setLoading(false); }
+  }
+
+  async function openBatchById(batchId: number) {
+    try {
+      const batch = await api<Batch>('/api/v1/feedback-intelligence/batches/' + batchId);
+      await openBatch(batch);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('unableToLoadBatch'));
+    }
+  }
+
+
+  async function generateActionCenterSummary() {
+    setActionCenterLoading(true);
+    setError('');
+    try {
+      const summary = await api<ActionCenterAiSummary>('/api/v1/feedback-intelligence/action-center/summarize', { method: 'POST' });
+      setActionCenterSummary(summary);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : tb('Unable to generate AI summary.', 'Tidak dapat membuat rangkuman AI.'));
+    } finally {
+      setActionCenterLoading(false);
+    }
+  }
+
+  async function openActionCenterFinding(finding: import('@/types/action-center').ActionCenterItem) {
+    await openFinding({ findingCode: finding.findingCode } as Finding);
   }
 
   async function openFinding(finding: Finding) {
@@ -451,13 +488,15 @@ export default function HomePage() {
     } finally { setLoading(false); }
   }
 
-  async function deleteBatch(batch: Batch) {
-    const confirmed = window.confirm(
-      formatTranslation(t('deleteConfirm'), { code: batch.batchCode }),
-    );
-    if (!confirmed) return;
+  function deleteBatch(batch: Batch) {
+    setDeleteDialogError('');
+    setBatchToDelete(batch);
+  }
 
-    setLoading(true); setError(''); setMessage('');
+  async function confirmDeleteBatch() {
+    if (!batchToDelete) return;
+    const batch = batchToDelete;
+    setLoading(true); setError(''); setMessage(''); setDeleteDialogError('');
     try {
       const result = await api<{ deletedRecords: number; deletedFindings: number }>(
         '/api/v1/feedback-intelligence/batches/' + batch.id,
@@ -467,14 +506,19 @@ export default function HomePage() {
         setSelectedBatch(null);
         setPage('batches');
       }
+      setBatchToDelete(null);
       setMessage(formatTranslation(t('deletedBatch'), {
         code: batch.batchCode,
         records: result.deletedRecords,
         findings: result.deletedFindings,
       }));
-      await loadWorkspace({ batchPage: 1 });
+      try {
+        await loadWorkspace({ batchPage: 1 });
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : t('unableToLoadWorkspace'));
+      }
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('deleteFailed'));
+      setDeleteDialogError(reason instanceof Error ? reason.message : t('deleteFailed'));
     } finally { setLoading(false); }
   }
 
@@ -504,32 +548,30 @@ export default function HomePage() {
     </main>;
   }
 
-  const pageTitle = page === 'overview' ? 'Dashboard Overview'
-    : page === 'forms' ? 'Adaptive Forms'
-    : page === 'batches' ? 'Feedback Batches'
-    : page === 'findings' ? 'Findings & Evidence'
-    : 'Batch Details';
+  const pageTitle = page === 'overview' ? t('dashboard')
+    : page === 'forms' ? t('adaptiveForms')
+    : page === 'batches' ? t('feedbackBatches')
+    : page === 'findings' ? t('feedbackAnalysis')
+    : t('batchDetails');
 
-  const sentimentTotals = findings.reduce((totals, finding) => {
-    Object.entries(finding.sentimentDistribution ?? {}).forEach(([label, count]) => {
-      const key = label.toLowerCase();
-      if (key.includes('positive') || key.includes('positif')) totals.positive += count;
-      else if (key.includes('neutral') || key.includes('netral')) totals.neutral += count;
-      else if (key.includes('negative') || key.includes('negatif')) totals.negative += count;
-    });
+  const sentimentTotals = (actionCenter?.sentimentDistribution ?? []).reduce((totals, item) => {
+    const key = item.sentiment.toLowerCase();
+    if (key === 'positive' || key === 'positif') totals.positive += item.count;
+    else if (key === 'neutral' || key === 'netral') totals.neutral += item.count;
+    else if (key === 'negative' || key === 'negatif') totals.negative += item.count;
+    else if (key === 'mixed' || key === 'campuran') totals.mixed += item.count;
     return totals;
-  }, { positive: 0, neutral: 0, negative: 0 });
-  const sentimentTotal = sentimentTotals.positive + sentimentTotals.neutral + sentimentTotals.negative;
+  }, { positive: 0, neutral: 0, negative: 0, mixed: 0 });
+  const sentimentTotal = sentimentTotals.positive + sentimentTotals.neutral + sentimentTotals.negative + sentimentTotals.mixed;
   const positiveEnd = sentimentTotal ? sentimentTotals.positive / sentimentTotal * 100 : 0;
   const neutralEnd = sentimentTotal ? positiveEnd + sentimentTotals.neutral / sentimentTotal * 100 : 0;
+  const negativeEnd = sentimentTotal ? neutralEnd + sentimentTotals.negative / sentimentTotal * 100 : 0;
   const sentimentBackground = sentimentTotal
-    ? `conic-gradient(#1689eb 0% ${positiveEnd}%, #aebdce ${positiveEnd}% ${neutralEnd}%, #f59b21 ${neutralEnd}% 100%)`
+    ? `conic-gradient(#1689eb 0% ${positiveEnd}%, #aebdce ${positiveEnd}% ${neutralEnd}%, #f59b21 ${neutralEnd}% ${negativeEnd}%, #866ad9 ${negativeEnd}% 100%)`
     : 'conic-gradient(#d9e5f2 0% 100%)';
-  const aspectCounts = Array.from(findings.reduce((counts, finding) => {
-    const label = translateToken(finding.aspectCode, language);
-    counts.set(label, (counts.get(label) ?? 0) + 1);
-    return counts;
-  }, new Map<string, number>()).entries()).sort((a, b) => b[1] - a[1]).slice(0, 4);
+  const aspectCounts = (actionCenter?.topThemes ?? [])
+    .map((item) => [translateToken(item.aspectCode, language), item.count] as [string, number])
+    .slice(0, 4);
   const maxAspectCount = Math.max(1, ...aspectCounts.map(([, count]) => count));
 
   return <div className="app-shell">
@@ -543,7 +585,7 @@ export default function HomePage() {
         <button key={item} className={'nav-item ' + (page === item || (item === 'batches' && page === 'batch-detail') ? 'active' : '')}
           onClick={() => { setPage(item); setSelectedFinding(null); setSelectedBatch(null); }}>
           {item === 'forms' ? t('adaptiveForms') :
-            ({ overview: 'Dashboard Overview', batches: 'Feedback Batches', findings: 'Findings & Evidence' } as const)[item]}
+            ({ overview: t('dashboard'), batches: t('feedbackBatches'), findings: t('feedbackAnalysis') } as const)[item]}
         </button>)}
 
       <div className="sidebar-note"><span className="sidebar-note-dot" /><div><b>FeedbackTrace AI</b><small>{t('evidenceLedImprovement')}</small></div></div>
@@ -570,34 +612,39 @@ export default function HomePage() {
 
           <div className="overview-section-heading"><div><p className="eyebrow">{t('workspaceSnapshot')}</p><h2>{t('feedbackAtGlance')}</h2></div><span className="live-indicator">{t('liveWorkspaceData')}</span></div>
           <div className="stat-grid overview-stats">
-            <Stat label={t('totalBatches')} value={stats.batches} />
-            <Stat label={t('totalFeedback')} value={stats.feedbackRecords} />
-            <Stat label={t('consolidatedFindings')} value={stats.findings} />
-            <Stat label={t('awaitingStaffReview')} value={stats.pendingReview} />
+            <Stat label={t('totalBatches')} value={stats.batches}  language={language} />
+            <Stat label={t('totalFeedback')} value={stats.feedbackRecords}  language={language} />
+            <Stat label={t('consolidatedFindings')} value={stats.findings}  language={language} />
+            <Stat label={t('awaitingStaffReview')} value={stats.pendingReview}  language={language} />
           </div>
 
           <div className="analytics-grid">
             <section className="analytics-card">
-              <header><div><p className="eyebrow">{t('sentimentOverview')}</p><h2>{t('studentSentiment')}</h2></div><span className="chart-context">{t('loadedFindings')}</span></header>
+              <header><div><p className="eyebrow">{t('sentimentOverview')}</p><h2>{t('studentSentiment')}</h2></div><span className="chart-context">{tb('Whole archive', 'Seluruh arsip')}</span></header>
               <div className="sentiment-layout">
-                <div className="donut-chart" style={{ background: sentimentBackground }}><div className="donut-hole"><strong>{sentimentTotal.toLocaleString()}</strong><span>{t('mentions')}</span></div></div>
+                <div className="donut-chart" style={{ background: sentimentBackground }}><div className="donut-hole"><strong>{sentimentTotal.toLocaleString(language === 'id' ? 'id-ID' : 'en-US')}</strong><span>{t('mentions')}</span></div></div>
                 <div className="sentiment-legend">
-                  <div><i className="legend-dot positive" /><span>{t('positive')}</span><b>{sentimentTotals.positive.toLocaleString()}</b></div>
-                  <div><i className="legend-dot neutral" /><span>{t('neutral')}</span><b>{sentimentTotals.neutral.toLocaleString()}</b></div>
-                  <div><i className="legend-dot negative" /><span>{t('negative')}</span><b>{sentimentTotals.negative.toLocaleString()}</b></div>
+                  <div><i className="legend-dot positive" /><span>{t('positive')}</span><b>{sentimentTotals.positive.toLocaleString(language === 'id' ? 'id-ID' : 'en-US')}</b></div>
+                  <div><i className="legend-dot neutral" /><span>{t('neutral')}</span><b>{sentimentTotals.neutral.toLocaleString(language === 'id' ? 'id-ID' : 'en-US')}</b></div>
+                  <div><i className="legend-dot negative" /><span>{t('negative')}</span><b>{sentimentTotals.negative.toLocaleString(language === 'id' ? 'id-ID' : 'en-US')}</b></div>
+                  <div><i className="legend-dot mixed" /><span>{tb('Mixed', 'Campuran')}</span><b>{sentimentTotals.mixed.toLocaleString(language === 'id' ? 'id-ID' : 'en-US')}</b></div>
                 </div>
               </div>
-              <p className="chart-footnote">{t('sentimentFootnote')}</p>
+              {sentimentTotal === 0 && <p className="empty-chart">{tb('No sentiment classifications yet. Check the analysis coverage above before interpreting this chart.', 'Belum ada klasifikasi sentimen. Periksa cakupan analisis sebelum membaca grafik ini.')}</p>}
+              <p className="chart-footnote">{tb('Counts are calculated from all AI-classified feedback mentions across the archive, not from the current findings page.', 'Jumlah dihitung dari seluruh aspek feedback yang telah diklasifikasikan AI di semua batch, bukan hanya halaman temuan saat ini.')}</p>
             </section>
             <section className="analytics-card">
-              <header><div><p className="eyebrow">{t('serviceThemes')}</p><h2>{t('mostRepresentedAspects')}</h2></div><span className="chart-context">{t('currentPage')}</span></header>
+              <header><div><p className="eyebrow">{t('serviceThemes')}</p><h2>{t('mostRepresentedAspects')}</h2></div><span className="chart-context">{tb('Whole archive', 'Seluruh arsip')}</span></header>
               {aspectCounts.length ? <div className="aspect-chart">{aspectCounts.map(([label, count]) =>
                 <div className="aspect-bar-row" key={label}>
                   <span title={label}>{label}</span><div className="aspect-track"><div className="aspect-bar" style={{ width: (count / maxAspectCount * 100) + '%' }} /></div><b>{count}</b>
-                </div>)}</div> : <p className="empty-chart">{t('noServiceAspects')}</p>}
-              <p className="chart-footnote">{t('findingsPageCountNote')}</p>
+                </div>)}</div> : <p className="empty-chart">{tb('No classified aspects are available yet. The chart will populate after feedback analysis finishes.', 'Belum ada aspek yang berhasil diklasifikasikan. Grafik akan terisi setelah analisis feedback selesai.')}</p>}
+              <p className="chart-footnote">{tb('Counts represent classified aspect mentions across all imported feedback.', 'Jumlah menunjukkan aspek yang diklasifikasikan dari seluruh feedback yang diimpor.')}</p>
             </section>
           </div>
+
+          <ActionCenterPanel data={actionCenter} summary={actionCenterSummary} loading={actionCenterLoading}
+            onGenerateSummary={() => void generateActionCenterSummary()} onOpenFinding={(finding) => void openActionCenterFinding(finding)} language={language} />
 
           <div className="overview-section-heading workflow-heading"><div><p className="eyebrow">{t('fromFeedbackToAction')}</p><h2>{t('howItWorks')}</h2></div></div>
           <div className="workflow-grid">
@@ -668,12 +715,12 @@ export default function HomePage() {
             {selectedBatch.errorMessage && <p className="muted">{selectedBatch.errorMessage}</p>}
           </div>}
           <div className="stat-grid">
-            <Stat label={t('feedbackRecords')} value={selectedBatch.records.length} />
-            <Stat label={t('consolidatedFindings')} value={selectedBatch.findings.length} />
-            <Stat label={t('analyzed')} value={selectedBatch.records.filter((record) => record.analysis?.status === 'analyzed').length} />
-            <Stat label={t('failedOrSkipped')} value={selectedBatch.records.filter((record) => ['failed', 'skipped'].includes(record.analysis?.status ?? '')).length} />
-            <Stat label={tb('Rated responses', 'Respons dengan rating')} value={selectedRatingSummary.count} />
-            <Stat label={tb('Avg. normalized scale position (0–100)', 'Rata-rata posisi skala ternormalisasi (0–100)')} value={selectedRatingSummary.count ? Math.round(selectedRatingSummary.normalizedTotal / selectedRatingSummary.count) : 0} />
+            <Stat label={t('feedbackRecords')} value={selectedBatch.records.length}  language={language} />
+            <Stat label={t('consolidatedFindings')} value={selectedBatch.findings.length}  language={language} />
+            <Stat label={t('analyzed')} value={selectedBatch.records.filter((record) => record.analysis?.status === 'analyzed').length} language={language} />
+            <Stat label={t('failedOrSkipped')} value={selectedBatch.records.filter((record) => ['failed', 'skipped'].includes(record.analysis?.status ?? '')).length} language={language} />
+            <Stat label={tb('Rated responses', 'Respons dengan rating')} value={selectedRatingSummary.count}  language={language} />
+            <Stat label={tb('Avg. normalized scale position (0–100)', 'Rata-rata posisi skala ternormalisasi (0–100)')} value={selectedRatingSummary.count ? Math.round(selectedRatingSummary.normalizedTotal / selectedRatingSummary.count) : 0}  language={language} />
           </div>
           {selectedRatingSummary.count > 0 && <p className="muted">{tb('The normalized average maps each declared rating range to 0–100 for display. It is not a satisfaction percentage. The meaning and direction of each score must be read from the original questionnaire labels.', 'Rata-rata ternormalisasi memetakan setiap rentang rating ke 0–100 untuk ditampilkan. Nilai ini bukan persentase kepuasan. Arti dan arah skor harus mengikuti label pada kuesioner asli.')}</p>}
           {selectedBatch.records.some((record) => record.responseStage === 'initial' || record.formId === 'FORM-1') && batches.some((batch) => batch.id !== selectedBatch.id) && <Panel title={tb('Two-stage integrated assessment', 'Penilaian terintegrasi dua tahap')}>
@@ -689,10 +736,10 @@ export default function HomePage() {
             </div>
             {selectedIntegratedAssessment && <div className="feedback-detail">
               <div className="stat-grid">
-                <Stat label={tb('Approved initial findings', 'Temuan awal disetujui')} value={selectedIntegratedAssessment.approvedInitialFindingCount} />
-                <Stat label={tb('Follow-up responses', 'Respons lanjutan')} value={selectedIntegratedAssessment.totalFollowUpResponses} />
-                <Stat label={tb('Linked to this initial batch', 'Terhubung ke batch awal ini')} value={selectedIntegratedAssessment.responsesLinkedToSelectedInitialBatch} />
-                {selectedIntegratedAssessment.followUpLinkCoveragePercent !== null && <Stat label={tb('Link coverage (%)', 'Cakupan tautan (%)')} value={selectedIntegratedAssessment.followUpLinkCoveragePercent} />}
+                <Stat label={tb('Approved initial findings', 'Temuan awal disetujui')} value={selectedIntegratedAssessment.approvedInitialFindingCount}  language={language} />
+                <Stat label={tb('Follow-up responses', 'Respons lanjutan')} value={selectedIntegratedAssessment.totalFollowUpResponses}  language={language} />
+                <Stat label={tb('Linked to this initial batch', 'Terhubung ke batch awal ini')} value={selectedIntegratedAssessment.responsesLinkedToSelectedInitialBatch}  language={language} />
+                {selectedIntegratedAssessment.followUpLinkCoveragePercent !== null && <Stat label={tb('Link coverage (%)', 'Cakupan tautan (%)')} value={selectedIntegratedAssessment.followUpLinkCoveragePercent}  language={language} />}
               </div>
               {selectedIntegratedAssessment.followUpLinkCoveragePercent === null && <p className="muted">{tb('Link coverage is unavailable because this follow-up batch has no responses.', 'Cakupan tautan belum dapat dihitung karena batch tindak lanjut belum memiliki respons.')}</p>}
               <p className="muted">{tb('Follow-up responses linked to other initial findings', 'Respons yang tertaut ke temuan awal lain')}: {selectedIntegratedAssessment.responsesLinkedToOtherInitialFindings} · {tb('Unlinked', 'Belum tertaut')}: {selectedIntegratedAssessment.unlinkedFollowUpResponses} · {tb('Unresolved references', 'Referensi tidak ditemukan')}: {selectedIntegratedAssessment.unresolvedFindingReferences}</p>
@@ -716,8 +763,8 @@ export default function HomePage() {
           {selectedProblemIdentification && selectedProblemIdentification.totalApprovedFindings > 0 && <Panel title={tb('Problem identification and follow-up criteria', 'Identifikasi masalah dan kriteria tindak lanjut')}>
             <p className="muted">{tb('Only staff-approved findings are included. Target groups are derived from source responses and are suggestions for investigation, not contact authorization.', 'Hanya temuan yang telah disetujui staf yang ditampilkan. Kelompok sasaran diambil dari respons sumber dan merupakan saran investigasi, bukan izin untuk menghubungi responden.')}</p>
             <div className="stat-grid">
-              <Stat label={tb('Approved findings', 'Temuan disetujui')} value={selectedProblemIdentification.totalApprovedFindings} />
-              <Stat label={tb('Follow-up criteria', 'Kriteria tindak lanjut')} value={selectedProblemIdentification.followUpCriteriaCount} />
+              <Stat label={tb('Approved findings', 'Temuan disetujui')} value={selectedProblemIdentification.totalApprovedFindings}  language={language} />
+              <Stat label={tb('Follow-up criteria', 'Kriteria tindak lanjut')} value={selectedProblemIdentification.followUpCriteriaCount}  language={language} />
             </div>
             {selectedProblemIdentification.items.map((item) => <article className="feedback-detail" key={item.findingId}>
               <div className="evidence-heading"><b>{item.findingId} · {item.issueTitle}</b><span>{translateToken(item.findingType, language)}</span><span>{translateToken(item.status, language)}</span></div>
@@ -791,7 +838,7 @@ export default function HomePage() {
                 {record.analysis.relationshipReviews && record.analysis.relationshipReviews.length > 0 && <div className="detail-list">
                   <b>{tb('Relationship review history', 'Riwayat peninjauan hubungan')}</b>
                   {record.analysis.relationshipReviews.map((review) => <p className="muted" key={review.id}>
-                    {new Date(review.createdAt).toLocaleString(language === 'id' ? 'id-ID' : 'en-US')} · {review.reviewer?.name || tb('Staff account', 'Akun staf')} · {translateToken(review.action, language)} · {translateToken(review.previousType, language)} → {translateToken(review.newType, language)}{review.note ? ` · ${review.note}` : ''}
+                    {new Date(review.createdAt).toLocaleString(language === 'id' ? 'id-ID' : 'en-US', { timeZone: 'Asia/Jakarta' })} · {review.reviewer?.name || tb('Staff account', 'Akun staf')} · {translateToken(review.action, language)} · {translateToken(review.previousType, language)} → {translateToken(review.newType, language)}{review.note ? ` · ${review.note}` : ''}
                   </p>)}
                 </div>}
                 {!record.analysis.findingRelationship.reviewStatus && <div className="actions">
@@ -855,8 +902,23 @@ export default function HomePage() {
             <Pagination page={findingPage} totalPages={findingTotalPages} total={findingTotal} onChange={(next) => void loadWorkspace({ findingPage: next })} language={language} />
           </Panel>
         </>}
-        {page === 'forms' && <FormBuilderWorkspace language={language} />}
+        {page === 'forms' && <FormBuilderWorkspace language={language} onOpenBatch={openBatchById} />}
       </section>
+      <AppDialog
+        open={Boolean(batchToDelete)}
+        eyebrow={tb('PERMANENT ACTION', 'TINDAKAN PERMANEN')}
+        title={t('deleteBatchDialogTitle')}
+        description={formatTranslation(t('deleteBatchDialogDescription'), { code: batchToDelete?.batchCode ?? '' })}
+        tone="danger"
+        confirmLabel={t('deletePermanently')}
+        cancelLabel={t('cancelAction')}
+        busy={loading}
+        onClose={() => { if (!loading) { setBatchToDelete(null); setDeleteDialogError(''); } }}
+        onConfirm={() => void confirmDeleteBatch()}
+      >
+        <div className="app-dialog-warning">{t('deleteBatchDialogWarning')}</div>
+        {deleteDialogError && <p className="alert error app-dialog-error">{deleteDialogError}</p>}
+      </AppDialog>
     </main>
   </div>;
 }

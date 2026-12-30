@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
-import { defineConfig, env } from 'prisma/config';
+import { defineConfig } from 'prisma/config';
 
+// Resolve the root .env from the database workspace when npm runs this script.
 dotenv.config({ path: '../../.env' });
 
 export default defineConfig({
@@ -8,6 +9,12 @@ export default defineConfig({
     externalTables: false,
   },
   schema: 'prisma/schema.prisma',
-  migrations: { path: 'prisma/migrations' },
-  datasource: { url: env('DATABASE_URL') },
+  migrations: {
+    path: 'prisma/migrations',
+  },
+  // Prisma Client generation does not connect to PostgreSQL.
+  // Migrate/deploy commands still need a valid DATABASE_URL.
+  datasource: {
+    url: process.env.DATABASE_URL ?? '',
+  },
 });

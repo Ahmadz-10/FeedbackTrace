@@ -8,6 +8,24 @@ export const respondentGroupCodeSchema = z.enum([
 ]);
 
 export const feedbackStageSchema = z.enum(['initial', 'follow_up']);
+export const surveyLanguageSchema = z.enum(['id', 'en']);
+
+/** True when a choice represents a free-text "Other" option. */
+export function isOtherOptionLabel(value: string): boolean {
+  return /\b(other|lainnya)\b/i.test(value.trim());
+}
+
+/** Identify questions asking how an opted-in respondent should be contacted. */
+export function isContactPreferenceQuestion(prompt: string, options: string[], questionId?: string): boolean {
+  if (questionId === 'contact_method') return true;
+  const asksAboutContact = /(metode|cara|media|menghubungi|dihubungi|menerima informasi|informasi lanjutan|contact method|how.*contact|reach you|follow.?up information)/i.test(prompt);
+  const hasContactChannel = options.some((option) => /(email|e-mail|whats.?app|telepon|telepon|phone|sms)/i.test(option));
+  return asksAboutContact && hasContactChannel;
+}
+
+export function isNoContactOption(value: string): boolean {
+  return /(tidak perlu|tidak bersedia|tidak|no|none|prefer not|tidak ingin)/i.test(value.trim());
+}
 
 /** Only staff-approved findings are eligible for form-generation handoff. */
 export const approvedFeedbackFindingSchema = z.object({
@@ -35,9 +53,14 @@ export const adaptiveFormQuestionSchema = z.object({
   required: z.boolean().default(true),
   options: z.array(z.string().min(1).max(255)).max(20).default([]),
   relatedFindingIds: z.array(z.string().min(1)).default([]),
+  /** Stable service-indicator IDs; required for every Form 1 question. */
+  indicatorIds: z.array(z.string().min(1).max(120)).default([]),
+  /** Explains the diagnostic intent of a follow-up question. */
+  diagnosticPurpose: z.string().max(1000).optional(),
 });
 
 export const adaptiveFeedbackFormSchema = z.object({
+  language: surveyLanguageSchema.default('id'),
   formId: z.string().min(1).max(100),
   stage: feedbackStageSchema,
   title: z.string().min(1).max(255),
@@ -48,6 +71,7 @@ export const adaptiveFeedbackFormSchema = z.object({
 });
 
 export const formGenerationRequestSchema = z.object({
+  language: surveyLanguageSchema.default('id'),
   stage: feedbackStageSchema,
   serviceDomain: z.string().min(1).max(120),
   objective: z.string().min(1).max(2000),
@@ -60,5 +84,6 @@ export const formGenerationRequestSchema = z.object({
 export type RespondentGroupCode = z.infer<typeof respondentGroupCodeSchema>;
 export type ApprovedFeedbackFinding = z.infer<typeof approvedFeedbackFindingSchema>;
 export type FollowUpTargetCriteria = z.infer<typeof followUpTargetCriteriaSchema>;
+export type AdaptiveFormQuestion = z.infer<typeof adaptiveFormQuestionSchema>;
 export type AdaptiveFeedbackForm = z.infer<typeof adaptiveFeedbackFormSchema>;
 export type FormGenerationRequest = z.infer<typeof formGenerationRequestSchema>;

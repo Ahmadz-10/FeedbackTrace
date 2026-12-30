@@ -9,6 +9,7 @@
     "start:prod": "node dist/main.js",
     "start:worker:dev": "nest start --watch --entryFile main.worker",
     "start:worker": "node dist/main.worker.js",
+    "start:all": "node scripts/start-all.mjs",
     "seed:staff": "tsx scripts/create-staff.ts",
     "test": "vitest run",
     "evaluate": "tsx src/student-feedback-intelligence/evaluation/run-evaluation.ts",

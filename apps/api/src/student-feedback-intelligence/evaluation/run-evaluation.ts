@@ -7,10 +7,35 @@ import { TfidfLogisticRegression } from './tfidf-sentiment-baseline.js';
 import { evaluateStudentFeedbackIntelligencePipeline } from './pipeline-evaluation.js';
 
 const sentimentSchema = z.enum(['positive', 'negative', 'neutral', 'mixed']);
+
+const diagnosticAnnotationSchema = z.object({
+  status: z.enum(['stated', 'not_stated']),
+  value: z.string().nullable().optional(),
+  evidence_quote: z.string().nullable().optional(),
+}).superRefine((value, ctx) => {
+  if (value.status === 'stated' && !value.value?.trim()) {
+    ctx.addIssue({ code: 'custom', message: 'A stated diagnostic requires a non-empty value.' });
+  }
+  if (value.status === 'not_stated' && (value.value?.trim() || value.evidence_quote?.trim())) {
+    ctx.addIssue({ code: 'custom', message: 'A not_stated diagnostic must not contain a value or evidence quote.' });
+  }
+});
+const diagnosticFindingsSchema = z.object({
+  condition: diagnosticAnnotationSchema.optional(),
+  frequency: diagnosticAnnotationSchema.optional(),
+  impact: diagnosticAnnotationSchema.optional(),
+  reason: diagnosticAnnotationSchema.optional(),
+  resolution_status: diagnosticAnnotationSchema.optional(),
+});
+const relationshipAnnotationSchema = z.object({
+  type: z.enum(['confirmed', 'expanded', 'contradicted', 'resolved', 'not_confirmed', 'new']),
+  explanation: z.string().optional(),
+  evidence_quote: z.string().nullable().optional(),
+});
 const rowSchema = z.object({
   feedback_id: z.string().trim().min(1).max(100),
   text: z.string().trim().min(1).max(20000),
-  sentiment: sentimentSchema,
+  sentiment: sentimentSchema.nullable().optional(),
   aspects: z.array(z.string().trim().min(1)),
   reason_categories: z.array(z.string().trim().min(1)).optional(),
   evidence_quotes: z.array(z.string().max(1000)).optional(),
@@ -25,6 +50,8 @@ const rowSchema = z.object({
   reference_feedback_ids: z.array(z.string().min(1)).optional(),
   single_feedback_support: z.boolean().optional(),
   minority_feedback_ids: z.array(z.string().min(1)).optional(),
+  diagnostic_findings: diagnosticFindingsSchema.optional(),
+  finding_relationship: relationshipAnnotationSchema.nullable().optional(),
 });
 
 export type LabeledFeedback = z.infer<typeof rowSchema>;
@@ -32,6 +59,10 @@ export type LabeledFeedback = z.infer<typeof rowSchema>;
 export function evaluateStudentFeedbackIntelligenceBaselines(trainingRows: LabeledFeedback[], testRows: LabeledFeedback[]) {
   if (!trainingRows.length || !testRows.length) {
     throw new Error('Both training and test datasets must contain at least one labeled record.');
+  }
+
+  if (trainingRows.some((row) => !row.sentiment)) {
+    throw new Error('TF-IDF sentiment baseline requires a sentiment label on every training row.');
   }
 
   const trainingIds = new Set(trainingRows.map((row) => row.feedback_id));
@@ -48,13 +79,16 @@ export function evaluateStudentFeedbackIntelligenceBaselines(trainingRows: Label
 
   const sentimentModel = new TfidfLogisticRegression().fit(
     trainingRows.map((row) => row.text),
-    trainingRows.map((row) => row.sentiment),
+    trainingRows.map((row) => row.sentiment!),
   );
-  const sentiment = classificationMetrics(
-    testRows.map((row) => row.sentiment),
-    sentimentModel.predictMany(testRows.map((row) => row.text)),
-    ['positive', 'negative', 'neutral', 'mixed'],
-  );
+  const sentimentTestRows = testRows.filter((row) => row.sentiment !== undefined && row.sentiment !== null);
+  const sentiment = sentimentTestRows.length
+    ? classificationMetrics(
+        sentimentTestRows.map((row) => row.sentiment!),
+        sentimentModel.predictMany(sentimentTestRows.map((row) => row.text)),
+        ['positive', 'negative', 'neutral', 'mixed'],
+      )
+    : null;
 
   const perAspect = ASPECT_TAXONOMY.map((aspect) => {
     const expected = testRows.map((row) => row.aspects.includes(aspect.code) ? 'present' : 'absent');
@@ -79,7 +113,7 @@ export function evaluateStudentFeedbackIntelligenceBaselines(trainingRows: Label
     schemaVersion: '1.0',
     trainingRecords: trainingRows.length,
     testRecords: testRows.length,
-    sentiment: {
+    sentiment: sentiment ? {
       accuracy: sentiment.accuracy,
       macroPrecision: sentiment.macroPrecision,
       macroRecall: sentiment.macroRecall,
@@ -88,13 +122,34 @@ export function evaluateStudentFeedbackIntelligenceBaselines(trainingRows: Label
       labels: sentiment.labels,
       confusionMatrix: sentiment.confusionMatrix,
       perClass: sentiment.perClass,
-    },
+    } : null,
     keywordAspect: {
       exactMatchRate: exactAspectMatch / testRows.length,
       macroF1: perAspect.reduce((sum, item) => sum + item.f1, 0) / perAspect.length,
       perAspect,
     },
   };
+}
+
+export function validateFollowUpGoldAnnotations(rows: LabeledFeedback[], datasetLabel = 'Gold'): void {
+  for (const row of rows) {
+    for (const [dimension, value] of Object.entries(row.diagnostic_findings ?? {})) {
+      if (!value) continue;
+      if (value.status === 'stated' && (!value.value?.trim() || !value.evidence_quote?.trim())) {
+        throw new Error(datasetLabel + ' follow-up annotation for ' + row.feedback_id + '.' + dimension +
+          ' is stated but is missing its value or exact evidence_quote.');
+      }
+      if (value.status === 'not_stated' && (value.value?.trim() || value.evidence_quote?.trim())) {
+        throw new Error(datasetLabel + ' follow-up annotation for ' + row.feedback_id + '.' + dimension +
+          ' is not_stated but contains a value or evidence_quote.');
+      }
+    }
+    const relationship = row.finding_relationship;
+    if (relationship && relationship.type !== 'not_confirmed' && !relationship.evidence_quote?.trim()) {
+      throw new Error(datasetLabel + ' finding relationship for ' + row.feedback_id +
+        ' requires an exact evidence_quote unless its type is not_confirmed.');
+    }
+  }
 }
 
 async function readJsonl(path: string): Promise<LabeledFeedback[]> {
@@ -131,6 +186,7 @@ async function main() {
   }
 
   const [trainingRows, testRows] = await Promise.all([readJsonl(trainPath), readJsonl(testPath)]);
+  validateFollowUpGoldAnnotations(testRows, 'Gold test dataset');
   const predictions = predictionsPath ? await readJsonl(predictionsPath) : null;
   const report = {
     evaluatedAt: new Date().toISOString(),

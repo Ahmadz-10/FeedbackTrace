@@ -79,7 +79,7 @@ describe('Student 2 pipeline evaluation', () => {
   it('compares sentiment, multi-aspect, reason, evidence, grouping, singleton and minority annotations', () => {
     const result = evaluateStudentFeedbackIntelligencePipeline(gold, predictions);
     expect(result.records).toBe(3);
-    expect(result.sentiment.accuracy).toBe(1);
+    expect(result.sentiment?.accuracy).toBe(1);
     expect(result.aspects.microF1).toBe(1);
     expect(result.reasons?.microF1).toBe(1);
     expect(result.evidence.validity.validRate).toBe(1);
@@ -136,6 +136,74 @@ describe('Student 2 pipeline evaluation', () => {
     expect(() => evaluateStudentFeedbackIntelligencePipeline(gold, predictions.slice(1))).toThrow(/exactly match gold IDs/);
     expect(() => evaluateStudentFeedbackIntelligencePipeline(gold, [...predictions, predictions[0]]))
       .toThrow(/unique/);
+  });
+
+  it('scores annotated follow-up diagnostic dimensions and relationship types', () => {
+    const followUpGold: PipelineEvaluationRow[] = [{
+      feedback_id: 'FU-1',
+      text: 'Portal masih tidak dapat dibuka sejak kemarin.',
+      sentiment: null,
+      aspects: [],
+      diagnostic_findings: {
+        condition: { status: 'stated', value: 'Portal masih tidak dapat dibuka', evidence_quote: 'Portal masih tidak dapat dibuka' },
+        frequency: { status: 'not_stated' },
+      },
+      finding_relationship: { type: 'confirmed', evidence_quote: 'Portal masih tidak dapat dibuka' },
+    }, {
+      feedback_id: 'FU-2',
+      text: 'Masalah sudah diperbaiki.',
+      sentiment: null,
+      aspects: [],
+      diagnostic_findings: {
+        condition: { status: 'not_stated' },
+        resolution_status: { status: 'stated', value: 'Masalah sudah diperbaiki', evidence_quote: 'Masalah sudah diperbaiki' },
+      },
+      finding_relationship: { type: 'resolved', evidence_quote: 'Masalah sudah diperbaiki' },
+    }];
+    const followUpPredictions: PipelineEvaluationRow[] = [{
+      ...followUpGold[0],
+      diagnostic_findings: {
+        condition: { status: 'stated', value: 'Portal masih tidak dapat dibuka', evidence_quote: 'Portal masih tidak dapat dibuka' },
+        frequency: { status: 'stated', value: 'Setiap hari', evidence_quote: 'Portal masih tidak dapat dibuka' },
+      },
+      finding_relationship: { type: 'confirmed', evidence_quote: 'Portal masih tidak dapat dibuka' },
+    }, {
+      ...followUpGold[1],
+      diagnostic_findings: {
+        condition: { status: 'not_stated' },
+        resolution_status: { status: 'stated', value: 'Masalah sudah diperbaiki', evidence_quote: 'Masalah sudah diperbaiki' },
+      },
+      finding_relationship: { type: 'not_confirmed' },
+    }];
+    const result = evaluateStudentFeedbackIntelligencePipeline(followUpGold, followUpPredictions);
+    expect(result.sentiment).toBeNull();
+    expect(result.followUp?.diagnosticDimensions.condition).toMatchObject({
+      annotatedRecords: 2, status: { accuracy: 1 },
+      statedValueExactMatch: { exactMatchRate: 1 },
+      evidenceQuoteExactMatch: { exactMatchRate: 1 },
+    });
+    expect(result.followUp?.diagnosticDimensions.frequency).toMatchObject({
+      annotatedRecords: 1, status: { accuracy: 0 },
+    });
+    expect(result.followUp?.findingRelationship).toMatchObject({
+      annotatedRecords: 2, type: { accuracy: 0.5 },
+    });
+  });
+
+  it('counts missing follow-up predictions as errors and omits unannotated dimensions', () => {
+    const followUpGold: PipelineEvaluationRow[] = [{
+      feedback_id: 'FU-1', text: 'Antrean masih panjang.', sentiment: null, aspects: [],
+      diagnostic_findings: { condition: { status: 'stated', value: 'Antrean masih panjang', evidence_quote: 'Antrean masih panjang' } },
+    }];
+    const result = evaluateStudentFeedbackIntelligencePipeline(followUpGold, [{
+      feedback_id: 'FU-1', text: followUpGold[0].text, sentiment: null, aspects: [],
+    }]);
+    expect(result.followUp?.diagnosticDimensions.condition).toMatchObject({
+      status: { accuracy: 0 }, statedValueExactMatch: { exactMatchRate: 0 },
+      evidenceQuoteExactMatch: { exactMatchRate: 0 },
+    });
+    expect(result.followUp?.diagnosticDimensions.frequency).toBeUndefined();
+    expect(result.followUp?.findingRelationship).toBeNull();
   });
 
   it('omits reason and consolidation metrics when the gold file has no such annotations', () => {

@@ -1,4 +1,5 @@
 export type ExportSentiment = 'positive' | 'negative' | 'neutral' | 'mixed';
+export type ExportDiagnosticDimension = 'condition' | 'frequency' | 'impact' | 'reason' | 'resolution_status';
 
 export interface ExportEvidence {
   quote: string;
@@ -12,6 +13,19 @@ export interface ExportMention {
   sentiment: string;
   reasonCategory: string;
   evidence: ExportEvidence[];
+}
+
+export interface ExportDiagnosticValue {
+  status: 'stated' | 'not_stated';
+  value?: string | null;
+  evidenceQuote?: string | null;
+}
+
+export interface ExportFindingRelationship {
+  type: 'confirmed' | 'expanded' | 'contradicted' | 'resolved' | 'not_confirmed' | 'new';
+  explanation?: string;
+  evidenceQuote?: string | null;
+  reviewRequired?: boolean;
 }
 
 export interface ExportFindingLink {
@@ -29,6 +43,8 @@ export interface ExportFeedbackRecord {
   analysis: {
     status: string;
     aspectMentions: ExportMention[];
+    diagnosticFindings?: Partial<Record<ExportDiagnosticDimension, ExportDiagnosticValue>> | null;
+    findingRelationship?: ExportFindingRelationship | null;
   } | null;
   findingLinks: ExportFindingLink[];
 }
@@ -36,7 +52,7 @@ export interface ExportFeedbackRecord {
 export interface Student2PredictionRow {
   feedback_id: string;
   text: string;
-  sentiment: ExportSentiment;
+  sentiment: ExportSentiment | null;
   aspects: string[];
   reason_categories: string[];
   evidence_quotes: string[];
@@ -49,13 +65,23 @@ export interface Student2PredictionRow {
   reference_feedback_ids: string[];
   single_feedback_support: boolean;
   minority_feedback_ids: string[];
+  diagnostic_findings?: Partial<Record<ExportDiagnosticDimension, {
+    status: 'stated' | 'not_stated';
+    value?: string | null;
+    evidence_quote?: string | null;
+  }>>;
+  finding_relationship?: {
+    type: ExportFindingRelationship['type'];
+    explanation?: string;
+    evidence_quote?: string | null;
+  };
 }
 
 /**
  * The gold schema stores one overall sentiment per response while the live
- * model emits sentiment per aspect mention. Aggregate by treating an explicit
- * mixed mention or simultaneous positive+negative mentions as mixed;
- * otherwise prefer the sole non-neutral polarity, falling back to neutral.
+ * model emits sentiment per aspect mention. Aggregate only when aspect
+ * mentions exist; diagnostic-only follow-up responses retain a null sentiment
+ * rather than receiving an invented neutral label.
  */
 export function aggregateMentionSentiment(mentions: readonly ExportMention[]): ExportSentiment {
   if (!mentions.length) {
@@ -94,7 +120,7 @@ export function buildStudent2PredictionRows(records: readonly ExportFeedbackReco
       throw new Error('Feedback ' + record.feedbackId + ' does not have a successful analysis. Export requires every record to be analyzed.');
     }
     const mentions = record.analysis.aspectMentions;
-    const sentiment = aggregateMentionSentiment(mentions);
+    const sentiment = mentions.length ? aggregateMentionSentiment(mentions) : null;
     const aspects = [...new Set(mentions.map((mention) => mention.aspectCode).filter(Boolean))].sort();
     const reasonCategories = [...new Set(mentions.map((mention) => mention.reasonCategory).filter(Boolean))].sort();
 
@@ -122,6 +148,24 @@ export function buildStudent2PredictionRows(records: readonly ExportFeedbackReco
       stringArray(link.finding.minorityViews, 'feedback_id'),
     ))].sort();
 
+    const diagnosticFindings = record.analysis.diagnosticFindings
+      ? Object.fromEntries(Object.entries(record.analysis.diagnosticFindings).flatMap(([dimension, value]) =>
+          value ? [[dimension, {
+            status: value.status,
+            ...(value.value !== undefined ? { value: value.value } : {}),
+            ...(value.evidenceQuote !== undefined ? { evidence_quote: value.evidenceQuote } : {}),
+          }]] : [],
+        )) as Student2PredictionRow['diagnostic_findings']
+      : undefined;
+    const relationship = record.analysis.findingRelationship;
+    const findingRelationship = relationship
+      ? {
+          type: relationship.type,
+          ...(relationship.explanation !== undefined ? { explanation: relationship.explanation } : {}),
+          ...(relationship.evidenceQuote !== undefined ? { evidence_quote: relationship.evidenceQuote } : {}),
+        }
+      : undefined;
+
     return {
       feedback_id: record.feedbackId,
       text: record.commentText,
@@ -134,6 +178,8 @@ export function buildStudent2PredictionRows(records: readonly ExportFeedbackReco
       reference_feedback_ids: referenceFeedbackIds,
       single_feedback_support: findingLinks.some((link) => link.finding.singleFeedbackSupport),
       minority_feedback_ids: minorityFeedbackIds,
+      ...(diagnosticFindings ? { diagnostic_findings: diagnosticFindings } : {}),
+      ...(findingRelationship ? { finding_relationship: findingRelationship } : {}),
     };
   });
 }

@@ -63,6 +63,7 @@ jobs:
           --health-retries 10
     env:
       DATABASE_URL: postgresql://feedbacktrace:feedbacktrace@localhost:5432/feedbacktrace?schema=public
+      DATABASE_TARGET_NAME: feedbacktrace
       JWT_SECRET: ci-only-secret-not-used-outside-tests
       GROQ_API_KEY: ci-no-live-inference
       REDIS_HOST: 127.0.0.1
@@ -110,3 +111,33 @@ jobs:
           --train src/student-feedback-intelligence/evaluation/fixtures/train.synthetic.jsonl
           --test src/student-feedback-intelligence/evaluation/fixtures/test.synthetic.jsonl
           --predictions src/student-feedback-intelligence/evaluation/fixtures/predictions.synthetic.jsonl
+
+  windows-prisma:
+    name: Windows Prisma config and client generation (Node 26, path with spaces)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+        working-directory: "FeedbackTrace Project/FeedbackTrace-Node"
+    env:
+      DATABASE_URL: postgresql://feedbacktrace:feedbacktrace@localhost:5432/feedbacktrace?schema=public
+      DATABASE_TARGET_NAME: feedbacktrace
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: "FeedbackTrace Project/FeedbackTrace-Node"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26.15.0"
+      - name: Verify Node.js and npm versions
+        run: |
+          if ((node --version) -ne "v26.15.0") {
+            throw "Unexpected Node.js version: $(node --version)"
+          }
+          if ((npm.cmd --version).Trim() -ne "11.21.3") {
+            throw "Unexpected npm version: $(npm.cmd --version)"
+          }
+      - name: Install workspace dependencies
+        run: npm.cmd install
+      - name: Generate Prisma client on Windows
+        run: npm.cmd run db:generate
